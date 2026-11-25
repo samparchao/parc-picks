@@ -1,22 +1,30 @@
 <!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#131515">
-<meta name="description" content="Find a TV show you both want to watch.">
-<link rel="icon" href="/icon.svg" type="image/svg+xml">
-<link rel="manifest" href="/manifest.webmanifest">
-<link rel="stylesheet" href="/style.css">
-<title>Parc TV</title>
-<script type="module" src="/app.js"></script>
-</head>
-<body>
-<div class="shell">
-<header><a class="brand" href="/"><img src="/icon.svg" alt="" width="40" height="40">Parc TV</a><div id="nav"></div></header>
-<main id="app" aria-busy="true"><p>Connecting…</p></main>
-<p id="status" role="status"></p>
-<footer id="footer"></footer>
-</div>
-</body>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#131515" />
+    <meta name="description" content="Find a TV show you both want to watch." />
+    <link rel="icon" href="/icon.svg?v=parc-tv-2" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/icon-192.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="stylesheet" href="/style.css" />
+    <title>Parc TV</title>
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <div class="shell">
+      <header>
+        <a class="brand" href="/">
+          <img src="/icon.svg?v=parc-tv-2" alt="" width="40" height="40" />
+          <span class="brand-name"><strong>Parc</strong> TV</span>
+        </a>
+        <div id="nav"></div>
+      </header>
+      <main id="app" aria-busy="true"><p>Connecting…</p></main>
+      <p id="status" role="status"></p>
+      <span id="match-announcement" class="visually-hidden" aria-live="polite"></span>
+      <footer id="footer"></footer>
+    </div>
+  </body>
 </html>
