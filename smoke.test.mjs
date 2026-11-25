@@ -3,6 +3,35 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import test from 'node:test';
 import { rank } from './catalogue.mjs';
+import { scheduledShows } from './tvmaze.mjs';
+
+test('TVmaze schedules merge both response shapes and preserve starter identities', () => {
+  const show = {
+    id: 48830,
+    name: 'Only Murders in the Building',
+    language: 'English',
+    type: 'Scripted',
+    genres: ['Comedy', 'Mystery'],
+    summary: '<p>A &amp; B</p>',
+    premiered: '2021-08-31',
+  };
+  const day = '2026-11-25';
+  const result = scheduledShows(
+    [
+      { show, airdate: day, runtime: 31 },
+      { _embedded: { show }, airdate: '2026-11-24' },
+      { show: { ...show, id: 1234 }, airdate: day },
+      { show: { ...show, id: 1235, type: 'News' }, airdate: day },
+    ],
+    day,
+  );
+  assert.deepEqual(
+    result.map((item) => item.id),
+    ['starter-2', 'maze-1234'],
+  );
+  assert.equal(result[0].overview, 'A & B');
+  assert.equal(result[0].runtime, 31);
+});
 
 test('weekly popularity breaks taste ties and preserves avoided genres', () => {
   const shows = [
@@ -28,6 +57,7 @@ test('two devices can pair, exhaust the deck, match on a suggestion, and retain 
       PARC_HTTPS: '0',
       PARC_ORIGIN: '',
       PARC_RECENT_INTEREST: '0',
+      PARC_DYNAMIC_CATALOGUE: '0',
     },
   });
   t.after(() => child.kill());

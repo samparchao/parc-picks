@@ -1,3 +1,5 @@
+import { getScheduledCatalogue } from './tvmaze.mjs';
+
 export const genres = {
   35: 'Comedy',
   18: 'Drama',
@@ -193,8 +195,14 @@ export async function providerOptions(region, { token }) {
     .map((item) => ({ id: item.provider_id, name: item.provider_name }));
 }
 
-export async function getCatalogue({ region, providers }, { token, recentInterest } = {}) {
-  if (!token) return starterCatalogue(recentInterest);
+export async function getCatalogue({ region, providers }, options = {}) {
+  const { token, recentInterest, dynamic } = options;
+  if (!token) {
+    const scheduled =
+      dynamic === false ? [] : await getScheduledCatalogue(region, options).catch(() => []);
+    if (!scheduled.length) return starterCatalogue(recentInterest);
+    return [...new Map([...starter, ...scheduled].map((show) => [show.id, show])).values()];
+  }
   const query = new URLSearchParams({
     sort_by: 'popularity.desc',
     'vote_count.gte': '20',

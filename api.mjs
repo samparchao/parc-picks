@@ -143,10 +143,23 @@ export function createHandler({
       ];
     const ranked = rank(catalogue, couple.profiles, previous);
     const watched = new Set(couple.watched?.flat());
+    const recent = new Map(
+      (couple.recentShows ?? (couple.round?.shows ?? []).map((show) => show.id)).map(
+        (id, index) => [id, index],
+      ),
+    );
+    const eligible = ranked
+      .filter((show) => !watched.has(show.id))
+      .sort((a, b) => (recent.get(a.id) ?? -1) - (recent.get(b.id) ?? -1));
+    const shows = eligible.slice(0, previous ? 3 : 8);
+    const newIds = new Set(shows.map((show) => show.id));
+    couple.recentShows = [...[...recent.keys()].filter((id) => !newIds.has(id)), ...newIds].slice(
+      -80,
+    );
     return {
       id: crypto.randomUUID(),
       phase: previous ? 'fallback' : 'swipe',
-      shows: ranked.filter((show) => !watched.has(show.id)).slice(0, previous ? 3 : 8),
+      shows,
       votes: [{}, {}],
       chosen: null,
     };

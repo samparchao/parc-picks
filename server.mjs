@@ -54,6 +54,7 @@ const api = createHandler({
   catalogueOptions: {
     token: process.env.TMDB_TOKEN,
     recentInterest: process.env.PARC_RECENT_INTEREST !== '0',
+    dynamic: process.env.PARC_DYNAMIC_CATALOGUE !== '0',
   },
 });
 

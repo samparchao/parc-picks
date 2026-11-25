@@ -31,7 +31,11 @@ export function createWorker(assets, version) {
         store,
         version,
         secureCookies: true,
-        catalogueOptions: { token: env.TMDB_TOKEN },
+        catalogueOptions: {
+          token: env.TMDB_TOKEN,
+          edgeCache: globalThis.caches?.default,
+          edgeOrigin: url.origin,
+        },
         pairingLimit: async (ip, action) =>
           (await env.PAIRING_LIMIT.limit({ key: action + ':' + ip })).success,
       });

@@ -254,7 +254,11 @@ function card(show, { voting = false } = {}) {
     '>' +
     artwork +
     '<div class="card-copy">' +
-    (show.popularThisWeek ? '<p class="popular">Popular this week</p>' : '') +
+    (show.popularThisWeek
+      ? '<p class="popular">Popular this week</p>'
+      : show.recentlyAired
+        ? '<p class="popular">Airing this week</p>'
+        : '') +
     '<h2>' +
     escape(show.title) +
     '</h2><p class="metadata">' +
@@ -264,6 +268,11 @@ function card(show, { voting = false } = {}) {
     escape(show.overview) +
     '</p>' +
     ratings(show.rating) +
+    (show.sourceUrl && /^https:\/\/www\.tvmaze\.com\/shows\/\d+$/.test(show.sourceUrl)
+      ? '<p class="metadata"><a href="' +
+        escape(show.sourceUrl) +
+        '" target="_blank" rel="noopener">TVmaze show details ↗</a></p>'
+      : '') +
     (details?.services.length ? '<p>' + escape(details.services.join(', ')) + '</p>' : '') +
     (url
       ? '<p><a href="' + escape(url) + '" target="_blank" rel="noopener">Where to watch ↗</a></p>'
@@ -432,7 +441,7 @@ function render() {
   }
   footer.innerHTML = state.live
     ? '<a href="https://www.themoviedb.org/">TMDB</a> supplies catalogue data. This product uses the TMDB API but is not endorsed or certified by TMDB. Streaming data by <a href="https://www.justwatch.com/">JustWatch</a>.'
-    : 'Starter catalogue · Posters from <a href="https://www.tvmaze.com/">TVmaze</a> · Popularity from ' +
+    : 'Series data and artwork from <a href="https://www.tvmaze.com/">TVmaze</a> · Starter popularity from ' +
       '<a href="https://doc.wikimedia.org/generated-data-platform/aqs/analytics-api/reference/page-views.html">Wikipedia page views</a>';
   if (html !== visible) {
     const previousCard = app.querySelector('[data-card]')?.dataset.card;
