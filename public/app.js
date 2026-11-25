@@ -678,6 +678,15 @@ app.addEventListener('pointerup', (event) => {
   start.card.querySelector('button[data-action="' + action + '"]')?.click();
 });
 refresh();
-setInterval(refresh, 1500);
+let lastPoll = 0;
+setInterval(() => {
+  if (!state?.settings && state) return;
+  const waiting = !state?.paired || !state.partnerReady;
+  const activeRound = state?.round && !state.round.chosen;
+  const interval = waiting || activeRound ? 2000 : 8000;
+  if (Date.now() - lastPoll < interval) return;
+  lastPoll = Date.now();
+  refresh();
+}, 1000);
 document.addEventListener('visibilitychange', refresh);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});

@@ -26,7 +26,9 @@ Avoided genres and titles either partner has marked **Have watched** are filtere
 
 ## Hosting and branches
 
-Run a single Node process with a persistent SQLite volume. Set `PARC_DB` to a durable file path. Behind HTTPS, set `PARC_HTTPS=1` for secure cookies and `PARC_ORIGIN` to the exact public origin. The app limits pairing attempts by the direct connection IP. If a reverse proxy serves many clients, apply per-client limits there as well. Back up the SQLite file using an online SQLite backup or after stopping the process.
+Production runs at [parc-tv.sam-parchao.workers.dev](https://parc-tv.sam-parchao.workers.dev) on the `parc-tv` Cloudflare Worker with the `parc-tv-production` D1 database. Apply `schema.sql` to a new database before its first deploy. Run `node build-worker.mjs` and upload `worker-entry.mjs`, `worker.mjs`, `api.mjs`, `store.mjs`, `catalogue.mjs`, `ratings.mjs`, and the generated `.deploy/assets.mjs` and `.deploy/version.mjs` as Worker modules, using `worker-release.json` as upload metadata. Set `TMDB_TOKEN` as a Worker secret to enable live catalogue and provider filtering.
+
+The Node server is also supported with a persistent SQLite volume. Set `PARC_DB` to a durable file path. Behind HTTPS, set `PARC_HTTPS=1` for secure cookies and `PARC_ORIGIN` to the exact public origin. The local server limits pairing attempts by the direct connection IP. If a reverse proxy serves many clients, apply per-client limits there as well. Back up the SQLite file using an online SQLite backup or after stopping the process.
 
 Use `develop` for work in progress. Open a pull request from `develop` into `main` when a release is ready.
 

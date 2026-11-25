@@ -163,50 +163,38 @@ async function measureStarterInterest() {
   });
 }
 
-function starterCatalogue() {
-  if (process.env.PARC_RECENT_INTEREST === '0') return starter;
-  if (!starterInterest || starterInterest.until <= Date.now()) {
-    const entry = { until: Date.now() + 6 * 3600000 };
-    entry.result = measureStarterInterest().then((result) => {
-      if (result === starter) entry.until = Date.now() + 5 * 60000;
-      return result;
-    });
-    starterInterest = entry;
-  }
-  return starterInterest.result;
+async function starterCatalogue(recentInterest) {
+  if (recentInterest === false) return starter;
+  if (starterInterest?.until > Date.now()) return starterInterest.result;
+  const result = await measureStarterInterest();
+  starterInterest = { result, until: Date.now() + (result === starter ? 5 * 60000 : 6 * 3600000) };
+  return result;
 }
 
 const cache = new Map();
-async function tmdb(path) {
+async function tmdb(path, token) {
   const saved = cache.get(path);
-  if (saved && saved.until > Date.now()) return saved.promise;
+  if (saved && saved.until > Date.now()) return saved.value;
   if (cache.size >= 1000) cache.delete(cache.keys().next().value);
-  const promise = (async () => {
-    const response = await fetch('https://api.themoviedb.org/3' + path, {
-      headers: { Authorization: 'Bearer ' + process.env.TMDB_TOKEN },
-      signal: AbortSignal.timeout(7000),
-    });
-    if (!response.ok) throw new Error('TMDB returned ' + response.status);
-    return response.json();
-  })();
-  cache.set(path, { promise, until: Date.now() + 3600000 });
-  try {
-    return await promise;
-  } catch (error) {
-    cache.delete(path);
-    throw error;
-  }
+  const response = await fetch('https://api.themoviedb.org/3' + path, {
+    headers: { Authorization: 'Bearer ' + token },
+    signal: AbortSignal.timeout(7000),
+  });
+  if (!response.ok) throw new Error('TMDB returned ' + response.status);
+  const value = await response.json();
+  cache.set(path, { value, until: Date.now() + 3600000 });
+  return value;
 }
 
-export async function providerOptions(region) {
-  const data = await tmdb('/watch/providers/tv?watch_region=' + region);
+export async function providerOptions(region, { token }) {
+  const data = await tmdb('/watch/providers/tv?watch_region=' + region, token);
   return data.results
     .slice(0, 35)
     .map((item) => ({ id: item.provider_id, name: item.provider_name }));
 }
 
-export async function getCatalogue({ region, providers }) {
-  if (!process.env.TMDB_TOKEN) return starterCatalogue();
+export async function getCatalogue({ region, providers }, { token, recentInterest } = {}) {
+  if (!token) return starterCatalogue(recentInterest);
   const query = new URLSearchParams({
     sort_by: 'popularity.desc',
     'vote_count.gte': '20',
@@ -216,8 +204,8 @@ export async function getCatalogue({ region, providers }) {
   query.set('with_watch_monetization_types', 'flatrate|free|ads');
   if (providers.length) query.set('with_watch_providers', providers.join('|'));
   const [pages, trending] = await Promise.all([
-    Promise.all([1, 2, 3, 4].map((page) => tmdb('/discover/tv?' + query + '&page=' + page))),
-    tmdb('/trending/tv/week').catch(() => ({ results: [] })),
+    Promise.all([1, 2, 3, 4].map((page) => tmdb('/discover/tv?' + query + '&page=' + page, token))),
+    tmdb('/trending/tv/week', token).catch(() => ({ results: [] })),
   ]);
   const positions = new Map(trending.results.map((show, i) => [show.id, i]));
   const titles = new Map();
@@ -239,8 +227,8 @@ export async function getCatalogue({ region, providers }) {
   return [...titles.values()];
 }
 
-export async function showDetails(id, region) {
-  const result = await tmdb('/tv/' + id + '?append_to_response=watch/providers');
+export async function showDetails(id, region, { token }) {
+  const result = await tmdb('/tv/' + id + '?append_to_response=watch/providers', token);
   const available = result['watch/providers']?.results?.[region];
   const services = [
     ...(available?.flatrate ?? []),

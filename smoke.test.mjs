@@ -31,7 +31,12 @@ test('two devices can pair, exhaust the deck, match on a suggestion, and retain 
     },
   });
   t.after(() => child.kill());
-  const [chunk] = await once(child.stdout, 'data');
+  const [chunk] = await Promise.race([
+    once(child.stdout, 'data'),
+    once(child, 'exit').then(([code]) => {
+      throw new Error('Test server exited before starting: ' + code);
+    }),
+  ]);
   const port = /port (\d+)/.exec(String(chunk))[1];
   const client = () => {
     let cookie;
