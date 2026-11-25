@@ -1,0 +1,58 @@
+/* Core palette and system typography from Parc Fit. */
+:root {
+  color-scheme: dark;
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', sans-serif;
+  --canvas: #131515; --surface: #1c1f20; --raised: #272b2c; --line: #363b3c;
+  --ink: #f4f6f5; --muted: #a6afad; --accent: #9ce6c1; --on-accent: #13261e;
+  --wash: #20342c;
+}
+@media (prefers-color-scheme: light) {
+  :root { color-scheme: light; --canvas:#fbf5eb; --surface:#fffcf6; --raised:#f4ede0;
+    --line:#d9d0c1; --ink:#202822; --muted:#5d6860; --accent:#18664b; --on-accent:#fff; --wash:#e3eee5; }
+}
+* { box-sizing: border-box; }
+body { margin:0; background:var(--canvas); color:var(--ink); }
+.shell { width:min(100% - 36px, 540px); margin:auto; }
+header { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:22px 0; border-bottom:1px solid var(--line); }
+.brand { display:flex; align-items:center; gap:11px; font-size:1.22rem; font-weight:750; letter-spacing:-.035em; color:var(--ink); text-decoration:none; }
+.brand img { border-radius:10px; }
+main { padding:32px 0 8px; }
+h1,h2,p { margin:0 0 12px; }
+h1 { font-size:clamp(1.9rem, 7vw, 2.75rem); line-height:1.04; letter-spacing:-.06em; }
+h2 { font-size:1.25rem; letter-spacing:-.035em; }
+p { color:var(--muted); line-height:1.55; }
+a { color:var(--accent); }
+.panel { border:1px solid var(--line); background:var(--surface); border-radius:22px; padding:22px; margin:16px 0; }
+.hero { background:radial-gradient(ellipse at 100% 0,var(--wash),transparent 74%),var(--surface); padding:28px 24px; }
+.kicker { color:var(--accent); font-size:.76rem; font-weight:750; letter-spacing:.12em; text-transform:uppercase; }
+button,input { font:inherit; }
+button { min-height:44px; padding:10px 15px; border-radius:12px; color:var(--ink); background:var(--raised); border:1px solid var(--line); font-weight:650; cursor:pointer; }
+button.primary { color:var(--on-accent); background:var(--accent); border-color:var(--accent); }
+button:disabled { opacity:.65; cursor:wait; }
+button:focus-visible, a:focus-visible, input:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+input:not([type=checkbox]) { min-width:0; width:100%; padding:12px; color:var(--ink); background:var(--canvas); border:1px solid var(--line); border-radius:10px; }
+label.block { display:grid; gap:8px; margin:16px 0; }
+.row { display:flex; gap:9px; flex-wrap:wrap; align-items:center; }
+.row > .grow { flex:1; }
+fieldset { margin:0 0 18px; padding:0; border:0; }
+legend { padding:0; margin:0 0 9px; font-weight:650; }
+.chips { display:flex; flex-wrap:wrap; gap:7px; }
+.chip { display:flex; align-items:center; min-height:40px; gap:6px; border:1px solid var(--line); border-radius:999px; padding:5px 11px; cursor:pointer; }
+.chip:has(:checked) { background:var(--wash); border-color:var(--accent); }
+input[type=checkbox] { accent-color:var(--accent); }
+.code { color:var(--ink); display:block; font:700 clamp(1.5rem,8vw,2.75rem) monospace; letter-spacing:.12em; margin:16px 0; }
+.card { position:relative; overflow:hidden; isolation:isolate; min-height:250px; display:grid; align-content:end;
+  background:linear-gradient(145deg,#234638,#182822 55%,#101817); color:#f4f6f5; touch-action:pan-y; }
+.card.with-poster { min-height:330px; }
+.card img { position:absolute; inset:0; height:100%; width:100%; object-fit:cover; object-position:center 35%; z-index:-2; }
+.card.with-poster::after { content:''; position:absolute; inset:0; background:linear-gradient(0deg,#101817 10%,#101817ea 33%,transparent 100%); z-index:-1; }
+.card p,.card a { color:#d7e6de; }
+.card .metadata { color:#b7e5ca; font-size:.83rem; font-weight:650; }
+.card h2 { font-size:clamp(1.65rem,6vw,2.4rem); line-height:1.05; }
+.card p:last-child { margin-bottom:0; }
+.progress { display:flex; gap:5px; margin-top:16px; }
+.progress span { flex:1; background:var(--raised); height:4px; border-radius:4px; }
+.progress .done { background:var(--accent); }
+.match { border-color:var(--accent); background:var(--wash); }
+#status { color:var(--ink); }
+footer { border-top:1px solid var(--line); padding:15px 0 28px; font-size:.81rem; color:var(--muted); }
