@@ -150,7 +150,7 @@ function profile() {
     chips(genres, 'likes', current.likes) +
     '</fieldset><fieldset><legend>Genres to avoid</legend>' +
     chips(genres, 'avoid', current.avoid) +
-    '</fieldset><label class="block">Up to three shows you love<input name="favourites" maxlength="302" ' +
+    '</fieldset><label class="block">Up to three series or films you love<input name="favourites" maxlength="302" ' +
     'placeholder="Severance, The Bear" value="' +
     escape(current.favourites.join(', ')) +
     '"></label>' +
@@ -234,6 +234,7 @@ function card(show, { voting = false } = {}) {
   const details = detailCache.get(state.settings.region + ':' + show.id);
   const artwork = posterImage(show, 'poster');
   const meta = [
+    show.year,
     show.runtime || details?.runtime ? (show.runtime || details.runtime) + ' min' : '',
     ...show.tags
       .slice(0, 3)
@@ -290,7 +291,7 @@ function card(show, { voting = false } = {}) {
 }
 
 function ratings(rating) {
-  if (!rating || !/^https:\/\/www\.rottentomatoes\.com\/(?:tv\/|search\?)/.test(rating.url))
+  if (!rating || !/^https:\/\/www\.rottentomatoes\.com\/(?:tv\/|m\/|search\?)/.test(rating.url))
     return '';
   const scores = [
     ['Critics', rating.critics],
@@ -313,7 +314,11 @@ function render() {
   const { round } = state;
   let html;
   let shown;
-  const start = button('Pick for tonight', 'start', true);
+  const start =
+    '<div class="row" role="group" aria-label="Start a round">' +
+    button('TV series', 'start', true, 'tv') +
+    button('Films', 'start', false, 'movie') +
+    '</div>';
   if (device.onboarding === 'welcome') {
     html =
       '<section class="intro"><h1>Welcome to Parc TV</h1><form data-form="welcome">' +
@@ -329,7 +334,7 @@ function render() {
     html = streamingSettings();
   } else if (!state.settings) {
     html =
-      '<section class="intro"><h1>Find a show you both want to watch.</h1>' +
+      '<section class="intro"><h1>Find something you both want to watch.</h1>' +
       '<p>Pair your phones and make your picks. When you both say yes, that’s your match.</p>' +
       button('Create a pairing', 'create', true) +
       '</section>' +
@@ -394,11 +399,25 @@ function render() {
       )
       .join('');
     const index = Object.keys(round.votes).length;
+    const film = round.format === 'movie';
     html =
       '<div class="round-heading"><h1>' +
-      (round.phase === 'fallback' ? 'A few more ideas' : 'Pick for tonight') +
+      (round.phase === 'fallback'
+        ? film
+          ? 'More films to try'
+          : 'A few more ideas'
+        : film
+          ? 'Films for tonight'
+          : 'Pick for tonight') +
       '</h1>' +
-      (next ? '<span>Show ' + (index + 1) + ' of ' + round.shows.length + '</span>' : '') +
+      (next
+        ? '<span>' +
+          (film ? 'Film ' : 'Show ') +
+          (index + 1) +
+          ' of ' +
+          round.shows.length +
+          '</span>'
+        : '') +
       '</div>';
     html += matchList;
     if (next) {
@@ -416,7 +435,7 @@ function render() {
     } else if (round.phase === 'swipe') {
       html +=
         '<p>No matches this round. Try a few fresh suggestions based on both of your tastes and tonight’s picks.</p>' +
-        button('Show suggestions', 'fallback', true);
+        button(film ? 'Suggest more films' : 'Show suggestions', 'fallback', true);
     } else {
       html +=
         '<p>No matches tonight. Try changing your tastes or streaming services before starting another round.</p>' +
@@ -466,7 +485,7 @@ function render() {
     }
   }
   app.setAttribute('aria-busy', String(busy));
-  if (shown && typeof shown.id === 'number') loadDetails(shown);
+  if (shown && (typeof shown.id === 'number' || /^movie-\d+$/.test(shown.id))) loadDetails(shown);
 }
 
 const fetching = new Set();
@@ -583,6 +602,8 @@ document.addEventListener('click', async (event) => {
       yes: action === 'yes',
       watched: action === 'watched',
     });
+  } else if (action === 'start') {
+    act(action, { round: state.round?.id, format: id });
   } else {
     act(action, { round: state.round?.id });
   }

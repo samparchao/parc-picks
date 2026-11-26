@@ -1,4 +1,5 @@
 import { getScheduledCatalogue } from './tvmaze.mjs';
+import { starterFilms } from './films.mjs';
 
 export const genres = {
   35: 'Comedy',
@@ -10,6 +11,10 @@ export const genres = {
   99: 'Documentary',
   16: 'Animation',
   10764: 'Reality',
+  10749: 'Romance',
+  10751: 'Family',
+  27: 'Horror',
+  53: 'Thriller',
 };
 
 export const starter = [
@@ -189,15 +194,32 @@ async function tmdb(path, token) {
 }
 
 export async function providerOptions(region, { token }) {
-  const data = await tmdb('/watch/providers/tv?watch_region=' + region, token);
-  return data.results
+  const categories = await Promise.all(
+    ['tv', 'movie'].map((kind) =>
+      tmdb('/watch/providers/' + kind + '?watch_region=' + region, token),
+    ),
+  );
+  const providers = new Map();
+  for (const { results } of categories) {
+    for (const item of results) {
+      const current = providers.get(item.provider_id);
+      if (!current || item.display_priority < current.display_priority)
+        providers.set(item.provider_id, item);
+    }
+  }
+  return [...providers.values()]
+    .sort((a, b) => a.display_priority - b.display_priority)
     .slice(0, 35)
     .map((item) => ({ id: item.provider_id, name: item.provider_name }));
 }
 
+const filmGenre = { 28: 10759, 12: 10759, 14: 10765, 878: 10765 };
+
 export async function getCatalogue({ region, providers }, options = {}) {
-  const { token, recentInterest, dynamic } = options;
+  const { token, recentInterest, dynamic, format = 'tv' } = options;
+  const film = format === 'movie';
   if (!token) {
+    if (film) return starterFilms;
     const scheduled =
       dynamic === false ? [] : await getScheduledCatalogue(region, options).catch(() => []);
     if (!scheduled.length) return starterCatalogue(recentInterest);
@@ -210,22 +232,31 @@ export async function getCatalogue({ region, providers }, options = {}) {
   });
   query.set('watch_region', region);
   query.set('with_watch_monetization_types', 'flatrate|free|ads');
+  if (film) query.set('primary_release_date.lte', new Date().toISOString().slice(0, 10));
   if (providers.length) query.set('with_watch_providers', providers.join('|'));
   const [pages, trending] = await Promise.all([
-    Promise.all([1, 2, 3, 4].map((page) => tmdb('/discover/tv?' + query + '&page=' + page, token))),
-    tmdb('/trending/tv/week', token).catch(() => ({ results: [] })),
+    Promise.all(
+      [1, 2, 3, 4].map((page) =>
+        tmdb('/discover/' + format + '?' + query + '&page=' + page, token),
+      ),
+    ),
+    tmdb('/trending/' + format + '/week', token).catch(() => ({ results: [] })),
   ]);
   const positions = new Map(trending.results.map((show, i) => [show.id, i]));
   const titles = new Map();
   for (const { results } of pages) {
     for (const show of results) {
-      if (!show.overview || titles.has(show.id)) continue;
+      const id = film ? 'movie-' + show.id : show.id;
+      if (!show.overview || titles.has(id)) continue;
       const position = positions.get(show.id);
-      titles.set(show.id, {
-        id: show.id,
-        title: show.name,
-        tags: show.genre_ids,
+      titles.set(id, {
+        id,
+        title: film ? show.title : show.name,
+        tags: film
+          ? [...new Set(show.genre_ids.map((tag) => filmGenre[tag] ?? tag))]
+          : show.genre_ids,
         overview: show.overview,
+        year: film ? show.release_date?.slice(0, 4) : undefined,
         popularity: position === undefined ? 0 : 1 - position / positions.size,
         popularThisWeek: position !== undefined && position < 10,
         poster: show.poster_path ? 'https://image.tmdb.org/t/p/w500' + show.poster_path : null,
@@ -236,7 +267,8 @@ export async function getCatalogue({ region, providers }, options = {}) {
 }
 
 export async function showDetails(id, region, { token }) {
-  const result = await tmdb('/tv/' + id + '?append_to_response=watch/providers', token);
+  const path = id.startsWith('movie-') ? '/movie/' + id.slice(6) : '/tv/' + id;
+  const result = await tmdb(path + '?append_to_response=watch/providers', token);
   const available = result['watch/providers']?.results?.[region];
   const services = [
     ...(available?.flatrate ?? []),
@@ -244,7 +276,8 @@ export async function showDetails(id, region, { token }) {
     ...(available?.ads ?? []),
   ];
   return {
-    runtime: result.episode_run_time?.[0] ?? result.last_episode_to_air?.runtime ?? null,
+    runtime:
+      result.runtime ?? result.episode_run_time?.[0] ?? result.last_episode_to_air?.runtime ?? null,
     services: [...new Set(services.map((service) => service.provider_name))],
     link: available?.link,
   };

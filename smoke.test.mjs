@@ -2,8 +2,64 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import test from 'node:test';
-import { rank } from './catalogue.mjs';
+import { getCatalogue, rank, showDetails } from './catalogue.mjs';
+import { starterFilms } from './films.mjs';
+import { ratingFor } from './ratings.mjs';
 import { scheduledShows } from './tvmaze.mjs';
+
+test('starter films include both Rotten Tomatoes scores and match live films by release year', () => {
+  for (const film of starterFilms) {
+    const rating = ratingFor(film);
+    assert.ok(rating.url.startsWith('https://www.rottentomatoes.com/m/'), film.title);
+    assert.ok(
+      [rating.critics, rating.audience].every(
+        (score) => Number.isInteger(score) && score >= 0 && score <= 100,
+      ),
+      film.title,
+    );
+  }
+  const live = { id: 'movie-161', title: "Ocean's Eleven", year: '2001' };
+  assert.equal(ratingFor(live).audience, 80);
+  assert.equal(ratingFor({ ...live, year: '1960' }).critics, null);
+});
+
+test('TMDB film discovery and details use movie endpoints and shared genre IDs', async (t) => {
+  const fetch = t.mock.method(globalThis, 'fetch', async (input) => {
+    const url = new URL(input);
+    if (url.pathname === '/3/movie/550') {
+      return Response.json({
+        runtime: 139,
+        'watch/providers': { results: { GB: { flatrate: [{ provider_name: 'Test provider' }] } } },
+      });
+    }
+    if (url.pathname === '/3/trending/movie/week') return Response.json({ results: [{ id: 550 }] });
+    assert.equal(url.pathname, '/3/discover/movie');
+    assert.equal(url.searchParams.get('with_watch_providers'), '8');
+    return Response.json({
+      results: [
+        {
+          id: 550,
+          title: 'Example film',
+          genre_ids: [28, 12, 878],
+          overview: 'A test synopsis.',
+          release_date: '1999-10-15',
+        },
+      ],
+    });
+  });
+  const { 0: film } = await getCatalogue(
+    { region: 'GB', providers: [8] },
+    { token: 'mock', format: 'movie' },
+  );
+  assert.equal(film.id, 'movie-550');
+  assert.equal(film.year, '1999');
+  assert.deepEqual(film.tags, [10759, 10765]);
+  assert.equal(film.popularThisWeek, true);
+  const details = await showDetails(film.id, 'GB', { token: 'mock' });
+  assert.equal(details.runtime, 139);
+  assert.deepEqual(details.services, ['Test provider']);
+  assert.equal(fetch.mock.callCount(), 6);
+});
 
 test('TVmaze schedules merge both response shapes and preserve starter identities', () => {
   const show = {
@@ -161,5 +217,34 @@ test('two devices can pair, exhaust the deck, match on a suggestion, and retain 
   const rejoined = await first('/api/join', { code: renewed.invite });
   assert.deepEqual(rejoined.profile.likes, [35]);
   const newRound = await first('/api/start', {});
+  assert.equal(newRound.round.format, 'tv');
   assert.ok(newRound.round.shows.every((item) => item.id !== watched.id));
+  await first('/api/start', { format: 'invalid' }, 400);
+  for (const title of newRound.round.shows) {
+    await Promise.all([
+      vote(first, newRound.round, title, false),
+      vote(second, newRound.round, title, false),
+    ]);
+  }
+  const { round: films } = await first('/api/start', { round: newRound.round.id, format: 'movie' });
+  const isFilm = (title) => title.id.startsWith('starter-film-');
+  assert.equal(films.format, 'movie');
+  assert.equal(films.shows.length, 8);
+  assert.ok(films.shows.every(isFilm));
+  const existingRound = await second('/api/start', { format: 'tv' });
+  assert.equal(existingRound.round.id, films.id);
+  for (const title of films.shows) {
+    await Promise.all([vote(first, films, title, false), vote(second, films, title, false)]);
+  }
+  const { round: filmFallback } = await second('/api/fallback', { round: films.id });
+  assert.equal(filmFallback.format, 'movie');
+  assert.equal(filmFallback.shows.length, 3);
+  assert.ok(filmFallback.shows.every(isFilm));
+  const chosenFilm = filmFallback.shows[0];
+  await Promise.all([
+    vote(first, filmFallback, chosenFilm, true),
+    vote(second, filmFallback, chosenFilm, true),
+  ]);
+  await first('/api/choose', { round: filmFallback.id, show: chosenFilm.id });
+  assert.deepEqual((await second('/api/state')).lastChoice, chosenFilm);
 });

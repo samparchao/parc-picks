@@ -121,6 +121,7 @@ export function createHandler({
       round: round && {
         id: round.id,
         phase: round.phase,
+        format: round.format ?? 'tv',
         shows: round.shows.map(withRating),
         votes: round.votes[seat],
         matches: matches(round).map(withRating),
@@ -130,12 +131,12 @@ export function createHandler({
     };
   }
 
-  async function roundFor(couple, previous) {
+  async function roundFor(couple, format, previous) {
     let catalogue;
     try {
-      catalogue = await getCatalogue(couple.settings, catalogueOptions);
+      catalogue = await getCatalogue(couple.settings, { ...catalogueOptions, format });
     } catch {
-      fail(502, 'Couldn’t load the TV catalogue. Try again in a moment.');
+      fail(502, 'Couldn’t load the catalogue. Try again in a moment.');
     }
     if (previous)
       catalogue = [
@@ -159,6 +160,7 @@ export function createHandler({
     return {
       id: crypto.randomUUID(),
       phase: previous ? 'fallback' : 'swipe',
+      format,
       shows,
       votes: [{}, {}],
       chosen: null,
@@ -172,7 +174,7 @@ export function createHandler({
       if (!couple || !live) fail(404, 'Unavailable.');
       if (path === '/api/providers')
         return providerOptions(couple.settings.region, catalogueOptions);
-      const match = /^\/api\/show\/(\d+)$/.exec(path);
+      const match = /^\/api\/show\/((?:movie-)?\d+)$/.exec(path);
       if (
         match &&
         (couple.round?.shows.some((show) => String(show.id) === match[1]) ||
@@ -271,6 +273,8 @@ export function createHandler({
           ),
         };
       } else if (path === '/api/start') {
+        const format = data.format ?? round?.format ?? 'tv';
+        if (format !== 'tv' && format !== 'movie') fail(400, 'Choose TV series or films.');
         if (!couple.profiles.every(Boolean))
           fail(409, 'Both people need to finish the questionnaire first.');
         if (
@@ -278,11 +282,11 @@ export function createHandler({
           round.chosen ||
           (finished(round, 0) && finished(round, 1) && data.round === round.id)
         ) {
-          couple.round = await roundFor(couple);
+          couple.round = await roundFor(couple, format);
           if (!couple.round.shows.length)
             fail(
               422,
-              'No unwatched shows fit your preferences. Try changing your genres or services.',
+              'No unwatched titles fit your preferences. Try changing your genres or services.',
             );
         }
       } else if (path === '/api/vote' || path === '/api/choose') {
@@ -317,7 +321,7 @@ export function createHandler({
           !finished(round, 1)
         )
           fail(409, 'Finish the round to see suggestions.');
-        couple.round = await roundFor(couple, round);
+        couple.round = await roundFor(couple, round.format ?? 'tv', round);
       } else {
         fail(404, 'Unavailable.');
       }
