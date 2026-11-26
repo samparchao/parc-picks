@@ -1,7 +1,18 @@
 import { genres, getCatalogue, providerOptions, rank, showDetails } from './catalogue.mjs';
 import { ratingFor } from './ratings.mjs';
+import { starterFilmById } from './films.mjs';
 
-const withRating = (show) => show && { ...show, rating: ratingFor(show) };
+const presentTitle = (show) => {
+  if (!show) return show;
+  const starter = starterFilmById.get(show.id);
+  const year = show.year ?? starter?.year;
+  return {
+    ...show,
+    poster: show.poster ?? starter?.poster,
+    year,
+    rating: ratingFor({ title: show.title, year }),
+  };
+};
 const writeRoutes = new Set(
   [
     'create',
@@ -19,7 +30,7 @@ const writeRoutes = new Set(
 export const securityHeaders = {
   'Content-Security-Policy':
     "default-src 'none'; script-src 'self'; style-src 'self'; " +
-    "img-src 'self' https://static.tvmaze.com https://image.tmdb.org; connect-src 'self'; " +
+    "img-src 'self' https://static.tvmaze.com https://image.tmdb.org https://images.metahub.space; connect-src 'self'; " +
     "manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
   'X-Content-Type-Options': 'nosniff',
   'X-Frame-Options': 'DENY',
@@ -117,16 +128,16 @@ export function createHandler({
       profile: couple.profiles[seat],
       partnerReady: Boolean(couple.profiles[1 - seat]),
       settings: couple.settings,
-      lastChoice: withRating(couple.lastChoice),
+      lastChoice: presentTitle(couple.lastChoice),
       round: round && {
         id: round.id,
         phase: round.phase,
         format: round.format ?? 'tv',
-        shows: round.shows.map(withRating),
+        shows: round.shows.map(presentTitle),
         votes: round.votes[seat],
-        matches: matches(round).map(withRating),
+        matches: matches(round).map(presentTitle),
         totalDone: finished(round, 0) && finished(round, 1),
-        chosen: withRating(round.chosen),
+        chosen: presentTitle(round.chosen),
       },
     };
   }
@@ -174,13 +185,18 @@ export function createHandler({
       if (!couple || !live) fail(404, 'Unavailable.');
       if (path === '/api/providers')
         return providerOptions(couple.settings.region, catalogueOptions);
-      const match = /^\/api\/show\/((?:movie-)?\d+)$/.exec(path);
-      if (
-        match &&
-        (couple.round?.shows.some((show) => String(show.id) === match[1]) ||
-          String(couple.lastChoice?.id) === match[1])
-      ) {
-        return showDetails(match[1], couple.settings.region, catalogueOptions);
+      const match = /^\/api\/show\/((?:movie-|starter-film-)?\d+)$/.exec(path);
+      if (match) {
+        const id = match[1];
+        const stored =
+          couple.round?.shows.find((show) => String(show.id) === id) ??
+          (String(couple.lastChoice?.id) === id ? couple.lastChoice : null);
+        if (stored) {
+          const tmdbId = stored.movieId ? 'movie-' + stored.movieId : id;
+          if (!tmdbId.startsWith('starter-film-')) {
+            return showDetails(tmdbId, couple.settings.region, catalogueOptions);
+          }
+        }
       }
       fail(404, 'Unavailable.');
     }

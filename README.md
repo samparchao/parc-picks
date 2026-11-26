@@ -16,9 +16,9 @@ The first visit asks for an optional name and shows installation instructions. T
 
 The default catalogue combines the past week of English-language broadcast and streaming schedules from [TVmaze](https://www.tvmaze.com/api) with a small starter list. It uses the country selected under **Settings → Streaming settings** and includes global streaming releases. TVmaze schedule data is attributed in the app and [licensed under CC BY-SA](https://www.tvmaze.com/api#licensing). The starter list is also available if the schedule feed is temporarily unavailable.
 
-The default film catalogue contains 24 curated films. Set `TMDB_TOKEN` to a TMDB API Read Access Token for live film discovery, film artwork, and subscription-provider filtering. TMDB mode uses four regional discovery pages of English-language titles per format and gets availability from JustWatch via TMDB.
+The default film catalogue combines [Cinemeta’s popular and current-year films](https://v3-cinemeta.strem.io/manifest.json), with poster art from its image CDN. The server refreshes the catalogue hourly and uses a 24-film starter list if the feed is unavailable. Set `TMDB_TOKEN` to a TMDB API Read Access Token for regional subscription-provider filtering. TMDB mode uses four regional discovery pages of English-language titles per format and gets availability from JustWatch via TMDB.
 
-Starter ratings are a dated snapshot of publicly displayed Rotten Tomatoes film scores and series averages, with links to the original pages. Live film cards use a snapshot when the title and release year match. Titles without a snapshot link to Rotten Tomatoes for lookup. A live ratings feed requires data access from Rotten Tomatoes.
+Cinemeta film cards show the live feed’s IMDb score when supplied. Film and series cards link to a Rotten Tomatoes lookup. Displaying live Rotten Tomatoes scores requires an authorised data feed.
 
 ## Recommendations
 

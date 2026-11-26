@@ -1,5 +1,5 @@
 import { getScheduledCatalogue } from './tvmaze.mjs';
-import { starterFilms } from './films.mjs';
+import { getFilmCatalogue, starterFilmByMovieId } from './films.mjs';
 
 export const genres = {
   35: 'Comedy',
@@ -219,7 +219,7 @@ export async function getCatalogue({ region, providers }, options = {}) {
   const { token, recentInterest, dynamic, format = 'tv' } = options;
   const film = format === 'movie';
   if (!token) {
-    if (film) return starterFilms;
+    if (film) return getFilmCatalogue(options);
     const scheduled =
       dynamic === false ? [] : await getScheduledCatalogue(region, options).catch(() => []);
     if (!scheduled.length) return starterCatalogue(recentInterest);
@@ -246,11 +246,12 @@ export async function getCatalogue({ region, providers }, options = {}) {
   const titles = new Map();
   for (const { results } of pages) {
     for (const show of results) {
-      const id = film ? 'movie-' + show.id : show.id;
+      const id = film ? (starterFilmByMovieId.get(show.id)?.id ?? 'movie-' + show.id) : show.id;
       if (!show.overview || titles.has(id)) continue;
       const position = positions.get(show.id);
       titles.set(id, {
         id,
+        movieId: film ? show.id : undefined,
         title: film ? show.title : show.name,
         tags: film
           ? [...new Set(show.genre_ids.map((tag) => filmGenre[tag] ?? tag))]

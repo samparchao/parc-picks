@@ -3,24 +3,55 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import test from 'node:test';
 import { getCatalogue, rank, showDetails } from './catalogue.mjs';
-import { starterFilms } from './films.mjs';
+import { cinemetaFilms, starterFilms } from './films.mjs';
 import { ratingFor } from './ratings.mjs';
 import { scheduledShows } from './tvmaze.mjs';
 
-test('starter films include both Rotten Tomatoes scores and match live films by release year', () => {
-  for (const film of starterFilms) {
-    const rating = ratingFor(film);
-    assert.ok(rating.url.startsWith('https://www.rottentomatoes.com/m/'), film.title);
-    assert.ok(
-      [rating.critics, rating.audience].every(
-        (score) => Number.isInteger(score) && score >= 0 && score <= 100,
-      ),
-      film.title,
-    );
-  }
-  const live = { id: 'movie-161', title: "Ocean's Eleven", year: '2001' };
-  assert.equal(ratingFor(live).audience, 80);
-  assert.equal(ratingFor({ ...live, year: '1960' }).critics, null);
+test('Cinemeta adds released films with cover art and keeps watched starter IDs stable', () => {
+  const movie = {
+    id: 'tt8946378',
+    moviedb_id: 546554,
+    type: 'movie',
+    name: 'Knives Out',
+    year: '2019',
+    description: 'Test overview.',
+    genres: ['Crime', 'Comedy'],
+    runtime: '131 min',
+  };
+  const next = {
+    ...movie,
+    id: 'tt1234567',
+    moviedb_id: 987654,
+    name: 'Another film',
+    imdbRating: '8.4',
+  };
+  const future = {
+    ...next,
+    id: 'tt1234568',
+    moviedb_id: 987655,
+    year: '2026',
+    released: '2026-12-10',
+  };
+  const titles = cinemetaFilms({ popular: [movie, next], recent: [next, future] }, '2026-11-26');
+  assert.deepEqual(
+    titles.map((title) => title.id),
+    ['starter-film-0', 'movie-987654'],
+  );
+  assert.equal(titles[0].poster, starterFilms[0].poster);
+  assert.match(
+    titles[1].poster,
+    /^https:\/\/images\.metahub\.space\/poster\/medium\/tt1234567\/img$/,
+  );
+  assert.equal(titles[0].runtime, 131);
+  assert.equal(titles[0].popularOnCinemeta, true);
+  assert.equal(titles[1].imdbId, 'tt1234567');
+  assert.equal(titles[1].imdbScore, 8.4);
+});
+
+test('Rotten Tomatoes lookup includes a known release year', () => {
+  assert.deepEqual(ratingFor({ title: 'The Odyssey', year: '2026' }), {
+    url: 'https://www.rottentomatoes.com/search?search=The%20Odyssey%202026',
+  });
 });
 
 test('TMDB film discovery and details use movie endpoints and shared genre IDs', async (t) => {
@@ -171,7 +202,9 @@ test('two devices can pair, exhaust the deck, match on a suggestion, and retain 
   assert.equal(a.round.id, b.round.id);
   assert.equal(a.round.shows.length, 8);
   assert.ok(
-    a.round.shows.every((show) => show.rating.url.startsWith('https://www.rottentomatoes.com/tv/')),
+    a.round.shows.every((show) =>
+      show.rating.url.startsWith('https://www.rottentomatoes.com/search?'),
+    ),
   );
   const vote = (person, round, show, yes) =>
     person('/api/vote', { round: round.id, show: show.id, yes });

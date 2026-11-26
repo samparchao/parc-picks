@@ -257,9 +257,11 @@ function card(show, { voting = false } = {}) {
     '<div class="card-copy">' +
     (show.popularThisWeek
       ? '<p class="popular">Popular this week</p>'
-      : show.recentlyAired
-        ? '<p class="popular">Airing this week</p>'
-        : '') +
+      : show.popularOnCinemeta
+        ? '<p class="popular">Popular on Cinemeta</p>'
+        : show.recentlyAired
+          ? '<p class="popular">Airing this week</p>'
+          : '') +
     '<h2>' +
     escape(show.title) +
     '</h2><p class="metadata">' +
@@ -268,7 +270,7 @@ function card(show, { voting = false } = {}) {
     '<p>' +
     escape(show.overview) +
     '</p>' +
-    ratings(show.rating) +
+    ratings(show) +
     (show.sourceUrl && /^https:\/\/www\.tvmaze\.com\/shows\/\d+$/.test(show.sourceUrl)
       ? '<p class="metadata"><a href="' +
         escape(show.sourceUrl) +
@@ -290,21 +292,22 @@ function card(show, { voting = false } = {}) {
   );
 }
 
-function ratings(rating) {
+function ratings({ rating, imdbId, imdbScore }) {
   if (!rating || !/^https:\/\/www\.rottentomatoes\.com\/(?:tv\/|m\/|search\?)/.test(rating.url))
     return '';
-  const scores = [
-    ['Critics', rating.critics],
-    ['Audience', rating.audience],
-  ].filter(([, score]) => Number.isInteger(score) && score >= 0 && score <= 100);
-  const scoreText = scores
-    .map(([label, score]) => '<span><strong>' + score + '%</strong> ' + label + '</span>')
-    .join('');
+  const imdb =
+    /^tt\d{7,12}$/.test(imdbId) && Number.isFinite(imdbScore) && imdbScore >= 1 && imdbScore <= 10
+      ? '<span><a href="https://www.imdb.com/title/' +
+        imdbId +
+        '/" target="_blank" rel="noopener noreferrer">IMDb</a> <strong>' +
+        imdbScore.toFixed(1) +
+        '/10</strong></span>'
+      : '';
   return (
     '<div class="ratings"><a href="' +
     escape(rating.url) +
     '" target="_blank" rel="noopener noreferrer">Rotten Tomatoes® ↗</a>' +
-    (scoreText || '<span class="ratings-unavailable">See ratings on Rotten Tomatoes</span>') +
+    imdb +
     '</div>'
   );
 }
@@ -460,7 +463,7 @@ function render() {
   }
   footer.innerHTML = state.live
     ? '<a href="https://www.themoviedb.org/">TMDB</a> supplies catalogue data. This product uses the TMDB API but is not endorsed or certified by TMDB. Streaming data by <a href="https://www.justwatch.com/">JustWatch</a>.'
-    : 'Series data and artwork from <a href="https://www.tvmaze.com/">TVmaze</a> · Starter popularity from ' +
+    : 'Series from <a href="https://www.tvmaze.com/">TVmaze</a> · Films and posters from <a href="https://v3-cinemeta.strem.io/manifest.json">Cinemeta</a> · Starter TV popularity from ' +
       '<a href="https://doc.wikimedia.org/generated-data-platform/aqs/analytics-api/reference/page-views.html">Wikipedia page views</a>';
   if (html !== visible) {
     const previousCard = app.querySelector('[data-card]')?.dataset.card;
@@ -485,7 +488,13 @@ function render() {
     }
   }
   app.setAttribute('aria-busy', String(busy));
-  if (shown && (typeof shown.id === 'number' || /^movie-\d+$/.test(shown.id))) loadDetails(shown);
+  if (
+    state.live &&
+    shown &&
+    (typeof shown.id === 'number' || shown.movieId || /^movie-\d+$/.test(shown.id))
+  ) {
+    loadDetails(shown);
+  }
 }
 
 const fetching = new Set();
