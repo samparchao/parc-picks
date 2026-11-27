@@ -192,6 +192,44 @@ function foodProfile() {
   );
 }
 
+const decisionOptions = {
+  watch: ['TV', 'Find a series or film to watch together.', 'tv-menu', 'television'],
+  food: ['Food', 'Choose a takeaway or something to cook.', 'food-menu', 'takeout'],
+  tv: ['TV series', 'Find your next episode or box set.', 'start', 'television'],
+  movie: ['Films', 'Find a film for tonight.', 'start', 'cinema'],
+  takeout: ['Takeout', 'Find takeaways near your postcode.', 'takeout-location', 'takeout'],
+  'eat-in': ['Eat in', 'Pick a recipe and get the shopping list.', 'start', 'cooking'],
+};
+
+const scene = (name) => '<span class="photo-scene scene-' + name + '" aria-hidden="true"></span>';
+
+function decisionTile(key, resume = false) {
+  const [title, description, action, image] = decisionOptions[key];
+  const label = resume ? 'Resume ' + title.toLowerCase() : title;
+  return (
+    '<button type="button" class="decision-tile" data-action="' +
+    (resume ? 'resume' : action) +
+    '" data-id="' +
+    key +
+    '" aria-label="' +
+    label +
+    '"' +
+    ' aria-describedby="decision-' +
+    key +
+    '">' +
+    scene(image) +
+    '<span class="decision-copy"><span class="decision-title">' +
+    label +
+    '</span>' +
+    '<span class="decision-description" id="decision-' +
+    key +
+    '">' +
+    description +
+    '</span>' +
+    '<span class="decision-arrow" aria-hidden="true">→</span></span></button>'
+  );
+}
+
 function decisionMenu(section) {
   const active = state.round && !state.round.chosen;
   if (section === 'food-menu' || section === 'tv-menu') {
@@ -201,16 +239,7 @@ function decisionMenu(section) {
     const partnerReady = food ? state.partnerFoodReady : state.partnerReady;
     const heading = food ? 'What are we eating?' : 'What are we watching?';
     const choices = (food ? ['takeout', 'eat-in'] : ['tv', 'movie'])
-      .map((format) => {
-        const resume = active && state.round.format === format;
-        const action = resume ? 'resume' : format === 'takeout' ? 'takeout-location' : 'start';
-        return button(
-          resume ? 'Resume ' + formats[format].toLowerCase() : formats[format],
-          action,
-          resume,
-          format,
-        );
-      })
+      .map((format) => decisionTile(format, active && state.round.format === format))
       .join('');
     return (
       '<section class="intro"><h1>' +
@@ -222,17 +251,21 @@ function decisionMenu(section) {
           ? '<p>Waiting for your partner to save their ' +
             (food ? 'food' : 'TV') +
             ' preferences.</p>'
-          : '<div class="row" role="group" aria-label="Choose a format">' + choices + '</div>') +
+          : '<div class="decision-grid" role="group" aria-label="Choose a format">' +
+            choices +
+            '</div>') +
+      '<div class="decision-actions">' +
       button(ready ? 'Edit preferences' : 'Set preferences', profileAction, !ready) +
+      '</div>' +
       '</section>'
     );
   }
   const last = state.lastChoice;
   return (
     '<section class="intro"><h1>What are we deciding?</h1>' +
-    '<div class="row" role="group" aria-label="Choose what to decide">' +
-    button('TV', 'tv-menu') +
-    button('Food', 'food-menu') +
+    '<div class="decision-grid" role="group" aria-label="Choose what to decide">' +
+    decisionTile('watch') +
+    decisionTile('food') +
     '</div>' +
     (active
       ? '<p class="decision-note">Both phones switch together. Your picks are saved for when you come back.</p>' +
@@ -271,6 +304,42 @@ const external = (label, href) =>
   escape(label) +
   '</a>';
 
+function takeoutPhoto(meal) {
+  const cuisineScenes = {
+    italian: 'pizza',
+    american: 'burger',
+    indian: 'curry',
+    chinese: 'noodles',
+    thai: 'noodles',
+  };
+  return (
+    '<figure class="takeout-visual">' +
+    scene(cuisineScenes[meal.cuisine] ?? 'takeaway-spread') +
+    '<figcaption>Illustrative food photo</figcaption></figure>'
+  );
+}
+
+function hygieneRating(meal) {
+  const id = /^takeout-(\d+)$/.exec(meal.id)?.[1];
+  if (!id || !meal.hygiene) return '';
+  const { result, checkedOn } = meal.hygiene;
+  const date = new Date(checkedOn + 'T00:00:00Z');
+  if (Number.isNaN(date.getTime())) return '';
+  const checked = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeZone: 'UTC' }).format(
+    date,
+  );
+  return (
+    '<p class="hygiene-rating"><strong>Food hygiene ' +
+    escape(result) +
+    '</strong>' +
+    '<span>Checked ' +
+    escape(checked) +
+    ' · ' +
+    external('Food Standards Agency ↗', 'https://ratings.food.gov.uk/business/' + id) +
+    '</span></p>'
+  );
+}
+
 function mealDetails(meal) {
   const heading = '<h1>' + escape(meal.title) + '</h1>';
   if (meal.kind === 'takeout') {
@@ -280,6 +349,10 @@ function mealDetails(meal) {
       '<p>' +
       escape(meal.area) +
       '</p>' +
+      '<div class="takeout-detail-visual">' +
+      takeoutPhoto(meal) +
+      '</div>' +
+      hygieneRating(meal) +
       '<p>Search for this business in your delivery app. Check whether it delivers to your address.</p>' +
       '<ul>' +
       [
@@ -335,6 +408,7 @@ function mealDetails(meal) {
 }
 
 function foodCard(meal) {
+  const takeaway = meal.kind === 'takeout';
   const meta = [
     state.cuisines[meal.cuisine],
     meal.kind === 'eat-in'
@@ -344,9 +418,13 @@ function foodCard(meal) {
         : meal.distance.toFixed(1) + ' mi away',
   ].filter(Boolean);
   return (
-    '<article class="card" data-card="' +
+    '<article class="card' +
+    (takeaway ? ' takeout-card' : '') +
+    '" data-card="' +
     escape(meal.id) +
-    '" data-voting><div class="card-copy">' +
+    '" data-voting>' +
+    (takeaway ? takeoutPhoto(meal) : '') +
+    '<div class="card-copy">' +
     '<h2>' +
     escape(meal.title) +
     '</h2><p class="metadata">' +
@@ -355,6 +433,7 @@ function foodCard(meal) {
     '<p>' +
     escape(meal.summary ?? meal.area) +
     '</p>' +
+    (takeaway ? hygieneRating(meal) : '') +
     '<div class="vote-controls"><div class="vote-buttons">' +
     button('Pass', 'no', false, escape(meal.id)) +
     button('Would eat', 'yes', true, escape(meal.id)) +
@@ -576,6 +655,9 @@ function render() {
       (state.invite
         ? '<strong class="code">' + escape(state.invite) + '</strong>' + button('Copy code', 'copy')
         : button('Get a new code', 'invite', true)) +
+      '</section><section class="panel"><h2>Joining your partner instead?</h2>' +
+      '<p>Cancel this invite to enter their pairing code.</p>' +
+      button('Cancel and go back', 'cancel-invite') +
       '</section>';
   } else if (screen === 'profile') {
     html = profile();
@@ -747,7 +829,7 @@ async function loadDetails(show) {
 
 async function act(action, data = {}) {
   if (busy) return;
-  let started = false;
+  let focusAfter = false;
   const focusedVote = document.activeElement.matches('.vote-controls button:focus-visible')
     ? document.activeElement.dataset.action
     : null;
@@ -772,14 +854,14 @@ async function act(action, data = {}) {
     state = result;
     screen =
       { settings: 'settings', profile: 'tv-menu', 'food-profile': 'food-menu' }[action] ?? '';
-    started = action === 'start';
+    focusAfter = action === 'start' || (action === 'disconnect' && data.paired === false);
   } catch (error) {
     status.textContent = error.message;
   } finally {
     busy = false;
     render();
     document.querySelectorAll('button').forEach((el) => (el.disabled = false));
-    if (started) {
+    if (focusAfter) {
       window.scrollTo(0, 0);
       focusHeading();
     }
@@ -820,8 +902,14 @@ async function refresh() {
 }
 
 document.addEventListener('click', async (event) => {
-  const control = event.target.closest('button[data-action]');
-  if (!control || busy) return;
+  const control = event.target.closest('button[data-action], a.brand[data-action]');
+  if (!control) return;
+  if (control instanceof HTMLAnchorElement) {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+      return;
+    event.preventDefault();
+  }
+  if (busy || !state) return;
   const { action, id } = control.dataset;
   if (['home', 'resume', 'tv-menu', 'food-menu', 'takeout-location', 'meal'].includes(action)) {
     screen = action === 'resume' ? '' : action;
@@ -850,6 +938,8 @@ document.addEventListener('click', async (event) => {
       action === 'skip-name' ? 'welcome' : 'done',
       action === 'skip-name' ? '' : undefined,
     );
+  } else if (action === 'cancel-invite') {
+    act('disconnect', { paired: false });
   } else if (action === 'confirm-disconnect') {
     act('disconnect', { paired: state.paired });
   } else if (action === 'streaming') {

@@ -1,12 +1,13 @@
-const cacheName = 'parc-tv-shell-v4';
+const cacheName = 'parc-tv-shell-v6';
 const shell = [
   '/',
   '/app.js',
   '/onboarding.js',
   '/style.css',
-  '/icon.svg?v=parc-tv-2',
-  '/icon-192.png',
-  '/icon-512.png',
+  '/decision-photos.jpg',
+  '/icon.svg?v=parc-picks-1',
+  '/icon-192.png?v=parc-picks-1',
+  '/icon-512.png?v=parc-picks-1',
   '/manifest.webmanifest',
 ];
 const shellUrls = new Set(shell.map((path) => new URL(path, self.location.origin).href));

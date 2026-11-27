@@ -332,6 +332,7 @@ export async function nearbyTakeaways(postcode, fetcher = fetch) {
   });
   if (!response.ok) throw new Error('Nearby food lookup failed');
   const { establishments } = await response.json();
+  const checkedOn = new Date().toISOString().slice(0, 10);
   return (establishments ?? []).flatMap((item) => {
     const title =
       typeof item.BusinessName === 'string' ? item.BusinessName.trim().slice(0, 120) : '';
@@ -353,7 +354,24 @@ export async function nearbyTakeaways(postcode, fetcher = fetch) {
       .filter((value) => typeof value === 'string' && value.trim())
       .join(', ')
       .slice(0, 140);
-    return [{ id: 'takeout-' + item.FHRSID, title, cuisine, area, distance, kind: 'takeout' }];
+    const publishedResult =
+      item.SchemeType === 'FHRS' && /^[0-5]$/.test(item.RatingValue)
+        ? item.RatingValue + '/5'
+        : item.SchemeType === 'FHIS' &&
+            ['Pass', 'Pass and Eat Safe', 'Improvement Required'].includes(item.RatingValue)
+          ? item.RatingValue
+          : null;
+    return [
+      {
+        id: 'takeout-' + item.FHRSID,
+        title,
+        cuisine,
+        area,
+        distance,
+        kind: 'takeout',
+        ...(publishedResult ? { hygiene: { result: publishedResult, checkedOn } } : {}),
+      },
+    ];
   });
 }
 

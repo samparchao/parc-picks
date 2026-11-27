@@ -313,6 +313,131 @@ input[type='checkbox'] {
 .decision-note {
   margin-top: 16px;
 }
+main h1[tabindex='-1']:focus {
+  outline: none;
+}
+.decision-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 24px;
+}
+.decision-tile {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  padding: 0;
+  overflow: hidden;
+  text-align: left;
+  background: var(--surface);
+}
+.decision-tile:hover {
+  border-color: var(--accent);
+  background: var(--surface);
+}
+.photo-scene {
+  display: block;
+  aspect-ratio: 2 / 1;
+  background: var(--raised) url('/decision-photos.jpg') var(--photo-x, 0%) var(--photo-y, 0%) / 300%
+    300% no-repeat;
+}
+.scene-cinema,
+.scene-pizza,
+.scene-noodles {
+  --photo-x: 50%;
+}
+.scene-takeout,
+.scene-burger,
+.scene-takeaway-spread {
+  --photo-x: 100%;
+}
+.scene-cooking,
+.scene-pizza,
+.scene-burger {
+  --photo-y: 50%;
+}
+.scene-curry,
+.scene-noodles,
+.scene-takeaway-spread {
+  --photo-y: 100%;
+}
+.decision-copy {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: center;
+  gap: 5px 12px;
+  padding: 16px;
+}
+.decision-title {
+  font-size: clamp(1.2rem, 3vw, 1.5rem);
+  line-height: 1.15;
+}
+.decision-description {
+  grid-row: 2;
+  color: var(--muted);
+  font-size: 0.9rem;
+  font-weight: 450;
+  line-height: 1.4;
+}
+.decision-arrow {
+  grid-area: 1 / 2 / span 2 / 3;
+  align-self: center;
+  color: var(--accent);
+  font-size: 1.2rem;
+}
+.decision-actions {
+  margin-top: 12px;
+}
+.decision-actions button:not(.primary) {
+  padding-inline: 0 12px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--accent);
+}
+.decision-actions button:not(.primary):hover {
+  text-decoration: underline;
+}
+.takeout-visual {
+  margin: 0;
+}
+.takeout-visual figcaption {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+.takeout-card .takeout-visual {
+  padding: 16px 16px 0;
+}
+.takeout-visual .photo-scene {
+  border-radius: 8px;
+}
+.takeout-detail-visual {
+  max-width: 420px;
+  margin: 16px 0;
+}
+.hygiene-rating {
+  display: grid;
+  gap: 2px;
+  font-size: 0.8rem;
+}
+.hygiene-rating strong {
+  color: var(--ink);
+  font-size: 0.93rem;
+}
+@media (min-width: 600px) {
+  .takeout-card {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  }
+  .takeout-card .takeout-visual {
+    padding: 16px 0 16px 16px;
+  }
+}
+@media (max-width: 480px) {
+  .decision-grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
+    margin-top: 16px;
+  }
+}
 .ingredients {
   list-style: none;
   padding: 0;
