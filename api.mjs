@@ -1,9 +1,18 @@
 import { genres, getCatalogue, providerOptions, rank, showDetails } from './catalogue.mjs';
 import { ratingFor } from './ratings.mjs';
 import { starterFilmById } from './films.mjs';
+import {
+  cuisines,
+  eatInCatalogue,
+  isFood,
+  nearbyTakeaways,
+  normalisePostcode,
+  rankFood,
+} from './food.mjs';
 
 const presentTitle = (show) => {
   if (!show) return show;
+  if (isFood(show.kind)) return show;
   const starter = starterFilmById.get(show.id);
   const year = show.year ?? starter?.year;
   return {
@@ -20,6 +29,7 @@ const writeRoutes = new Set(
     'disconnect',
     'invite',
     'profile',
+    'food-profile',
     'settings',
     'start',
     'vote',
@@ -111,10 +121,15 @@ export function createHandler({
   publicOrigin,
   catalogueOptions,
   pairingLimit,
+  findTakeaways = nearbyTakeaways,
 }) {
   const live = Boolean(catalogueOptions.token);
+  const tvProfile = (profile) => (Array.isArray(profile?.likes) ? profile : null);
+  const savedRounds = (couple) =>
+    couple.pausedRounds ??
+    (couple.pausedRound ? { [couple.pausedRound.format ?? 'tv']: couple.pausedRound } : {});
   function view(couple, token) {
-    const base = { genres, live, version };
+    const base = { genres, cuisines, live, version };
     if (!couple) return base;
     const seat = couple.members.indexOf(token);
     const round = couple.round;
@@ -125,8 +140,14 @@ export function createHandler({
         seat === 0 && couple.members.length === 1 && couple.expires > Date.now()
           ? couple.code
           : null,
-      profile: couple.profiles[seat],
-      partnerReady: Boolean(couple.profiles[1 - seat]),
+      profile: tvProfile(couple.profiles[seat]),
+      partnerReady: Boolean(tvProfile(couple.profiles[1 - seat])),
+      foodProfile: couple.profiles[seat]?.food ?? null,
+      partnerFoodReady: Boolean(couple.profiles[1 - seat]?.food),
+      takeoutArea: (round?.format === 'takeout'
+        ? round
+        : savedRounds(couple).takeout
+      )?.postcode?.split(' ')[0],
       settings: couple.settings,
       lastChoice: presentTitle(couple.lastChoice),
       round: round && {
@@ -142,26 +163,42 @@ export function createHandler({
     };
   }
 
-  async function roundFor(couple, format, previous) {
+  async function roundFor(couple, format, previous, postcode) {
+    const food = isFood(format);
     let catalogue;
     try {
-      catalogue = await getCatalogue(couple.settings, { ...catalogueOptions, format });
+      if (format === 'eat-in') catalogue = eatInCatalogue;
+      else if (format === 'takeout') catalogue = await findTakeaways(postcode);
+      else catalogue = await getCatalogue(couple.settings, { ...catalogueOptions, format });
     } catch {
-      fail(502, 'Couldn’t load the catalogue. Try again in a moment.');
+      fail(
+        502,
+        food
+          ? 'Couldn’t look up nearby takeaways. Try again in a moment.'
+          : 'Couldn’t load the catalogue. Try again in a moment.',
+      );
     }
+    if (catalogue === null) fail(422, 'Enter a recognised UK postcode.');
     if (previous)
       catalogue = [
         ...new Map([...catalogue, ...previous.shows].map((show) => [show.id, show])).values(),
       ];
-    const ranked = rank(catalogue, couple.profiles, previous);
+    const ranked = food
+      ? rankFood(
+          catalogue,
+          couple.profiles.map(({ food }) => food),
+          previous,
+        )
+      : rank(catalogue, couple.profiles, previous);
     const watched = new Set(couple.watched?.flat());
     const recent = new Map(
       (couple.recentShows ?? (couple.round?.shows ?? []).map((show) => show.id)).map(
         (id, index) => [id, index],
       ),
     );
+    const previousIds = new Set(previous?.shows.map((show) => show.id));
     const eligible = ranked
-      .filter((show) => !watched.has(show.id))
+      .filter((show) => !watched.has(show.id) && (!food || !previousIds.has(show.id)))
       .sort((a, b) => (recent.get(a.id) ?? -1) - (recent.get(b.id) ?? -1));
     const shows = eligible.slice(0, previous ? 3 : 8);
     const newIds = new Set(shows.map((show) => show.id));
@@ -172,6 +209,7 @@ export function createHandler({
       id: crypto.randomUUID(),
       phase: previous ? 'fallback' : 'swipe',
       format,
+      ...(postcode ? { postcode } : {}),
       shows,
       votes: [{}, {}],
       chosen: null,
@@ -190,7 +228,9 @@ export function createHandler({
         const id = match[1];
         const stored =
           couple.round?.shows.find((show) => String(show.id) === id) ??
-          couple.pausedRound?.shows.find((show) => String(show.id) === id) ??
+          Object.values(savedRounds(couple))
+            .flatMap(({ shows }) => shows)
+            .find((show) => String(show.id) === id) ??
           (String(couple.lastChoice?.id) === id ? couple.lastChoice : null);
         if (stored) {
           const tmdbId = stored.movieId ? 'movie-' + stored.movieId : id;
@@ -267,6 +307,7 @@ export function createHandler({
       } else if (path === '/api/profile') {
         const valid = (tag) => Number.isInteger(tag) && Object.hasOwn(genres, tag);
         couple.profiles[seat] = {
+          ...couple.profiles[seat],
           likes: ids(data.likes, valid),
           avoid: ids(data.avoid, valid),
           favourites: ids(
@@ -276,10 +317,24 @@ export function createHandler({
             .slice(0, 3)
             .map((title) => title.trim().slice(0, 100)),
         };
+      } else if (path === '/api/food-profile') {
+        const valid = (value) => typeof value === 'string' && Object.hasOwn(cuisines, value);
+        const diet = data.diet ?? 'any';
+        if (!['any', 'vegetarian', 'vegan'].includes(diet))
+          fail(400, 'Choose a cooking preference.');
+        couple.profiles[seat] = {
+          ...couple.profiles[seat],
+          food: { likes: ids(data.likes, valid), avoid: ids(data.avoid, valid), diet },
+        };
       } else if (path === '/api/settings') {
         const region = String(data.region ?? '').toUpperCase();
         if (!/^[A-Z]{2}$/.test(region)) fail(400, 'Enter a two-letter country code.');
-        if (round && !round.chosen && !(finished(round, 0) && finished(round, 1))) {
+        if (
+          round &&
+          !isFood(round.format) &&
+          !round.chosen &&
+          !(finished(round, 0) && finished(round, 1))
+        ) {
           fail(409, 'Finish the current round before changing streaming settings.');
         }
         couple.settings = {
@@ -292,8 +347,12 @@ export function createHandler({
       } else if (path === '/api/start') {
         const currentFormat = round?.format ?? 'tv';
         const format = data.format ?? currentFormat;
-        if (format !== 'tv' && format !== 'movie') fail(400, 'Choose TV series or films.');
-        if (!couple.profiles.every(Boolean))
+        const food = isFood(format);
+        if (!food && format !== 'tv' && format !== 'movie') fail(400, 'Choose a decision type.');
+        if (
+          couple.members.length !== 2 ||
+          !couple.profiles.every((profile) => (food ? profile?.food : tvProfile(profile)))
+        )
           fail(409, 'Both people need to finish the questionnaire first.');
 
         // A format change must be based on the active round the device saw.
@@ -301,28 +360,55 @@ export function createHandler({
           if (format === currentFormat || data.round === undefined) return view(couple, token);
           fail(409, 'Your partner changed the round. Pick a format from Home again.');
         }
-        const switching = round && format !== currentFormat;
-        if (round && !switching && !round.chosen && !(finished(round, 0) && finished(round, 1)))
+        const switching = Boolean(round && format !== currentFormat);
+        const paused = switching ? savedRounds(couple)[format] : undefined;
+        const suppliedPostcode =
+          format === 'takeout' && typeof data.postcode === 'string' && data.postcode.trim();
+        const postcode =
+          format === 'takeout'
+            ? suppliedPostcode
+              ? normalisePostcode(suppliedPostcode)
+              : (paused?.postcode ?? round?.postcode)
+            : undefined;
+        if (format === 'takeout' && !postcode) fail(422, 'Enter a valid UK postcode.');
+        const relocating = suppliedPostcode && postcode !== (paused ?? round)?.postcode;
+        if (
+          round &&
+          !switching &&
+          !relocating &&
+          !round.chosen &&
+          !(finished(round, 0) && finished(round, 1))
+        )
           return view(couple, token);
 
-        const paused = switching && couple.pausedRound?.format === format && couple.pausedRound;
         // Give a resumed deck a fresh ID so delayed requests cannot change its new activation.
-        couple.round = paused
-          ? { ...paused, id: crypto.randomUUID() }
-          : await roundFor(couple, format);
+        couple.round =
+          paused && !relocating
+            ? { ...paused, id: crypto.randomUUID() }
+            : await roundFor(couple, format, undefined, postcode);
         if (!couple.round.shows.length)
           fail(
             422,
-            'No unwatched titles fit your preferences. Try changing your genres or services.',
+            format === 'takeout'
+              ? 'No nearby takeaways fit both cuisine preferences. Try another postcode or update your food tastes.'
+              : food
+                ? 'No recipes fit both food preferences. Update your food tastes to try again.'
+                : 'No unwatched titles fit your preferences. Try changing your genres or services.',
           );
-        if (switching)
-          couple.pausedRound = round.chosen ? null : { ...round, format: currentFormat };
+        if (switching) {
+          couple.pausedRounds = { ...savedRounds(couple) };
+          delete couple.pausedRounds[format];
+          if (!round.chosen)
+            couple.pausedRounds[currentFormat] = { ...round, format: currentFormat };
+          delete couple.pausedRound;
+        }
       } else if (path === '/api/vote' || path === '/api/choose') {
         if (!round || round.id !== data.round || round.chosen)
           fail(409, 'This round has moved on.');
         const show = round.shows.find((item) => item.id === data.show);
         if (!show) fail(400, 'That show is outside this round.');
         if (path === '/api/vote') {
+          if (isFood(round.format) && data.watched === true) fail(400, 'Choose Would eat or Pass.');
           if (typeof data.yes !== 'boolean' && data.watched !== true) {
             fail(400, 'Choose Would watch, Pass or Have watched.');
           }
@@ -337,7 +423,10 @@ export function createHandler({
           if (!matches(round).some((item) => item.id === show.id))
             fail(409, 'Two yeses are needed.');
           round.chosen = show;
-          couple.lastChoice = show;
+          couple.lastChoice =
+            round.format === 'takeout'
+              ? { ...show, district: round.postcode?.split(' ')[0] }
+              : show;
         }
       } else if (path === '/api/fallback') {
         if (
@@ -349,7 +438,9 @@ export function createHandler({
           !finished(round, 1)
         )
           fail(409, 'Finish the round to see suggestions.');
-        couple.round = await roundFor(couple, round.format ?? 'tv', round);
+        couple.round = await roundFor(couple, round.format ?? 'tv', round, round.postcode);
+        if (isFood(round.format) && !couple.round.shows.length)
+          fail(422, 'There are no more options that fit both food preferences.');
       } else {
         fail(404, 'Unavailable.');
       }

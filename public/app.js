@@ -10,10 +10,13 @@ let state,
   busy = false,
   visible = '',
   pendingRead = false;
+let mealId;
 let providerList = [];
 const detailCache = new Map();
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const themes = { system: 'System default', dark: 'Dark', light: 'Light' };
+const formats = { tv: 'TV series', movie: 'Films', takeout: 'Takeout', 'eat-in': 'Eat in' };
+const isFood = (kind) => kind === 'takeout' || kind === 'eat-in';
 const device = { theme: 'system', swipe: true, name: '', onboarding: 'welcome' };
 try {
   const saved = JSON.parse(localStorage.getItem('parc-tv-settings'));
@@ -135,7 +138,7 @@ function chips(items, name, selected) {
           '" value="' +
           id +
           '"' +
-          (selected.includes(Number(id)) ? ' checked' : '') +
+          (selected.some((value) => String(value) === String(id)) ? ' checked' : '') +
           '>' +
           escape(label) +
           '</label>',
@@ -159,6 +162,203 @@ function profile() {
     escape(current.favourites.join(', ')) +
     '"></label>' +
     '<button class="primary">Save my taste</button></form>'
+  );
+}
+
+function foodProfile() {
+  const current = state.foodProfile ?? { likes: [], avoid: [], diet: 'any' };
+  const cuisines = Object.entries(state.cuisines);
+  const diets = { any: 'Anything', vegetarian: 'Vegetarian', vegan: 'Vegan' };
+  return (
+    '<h1>What do you like to eat?</h1><p>These preferences apply to new rounds. Check takeaway menus for dietary options.</p>' +
+    '<form class="panel" data-form="food-profile"><fieldset><legend>Cuisines you enjoy</legend>' +
+    chips(cuisines, 'likes', current.likes) +
+    '</fieldset><fieldset><legend>Cuisines to avoid</legend>' +
+    chips(cuisines, 'avoid', current.avoid) +
+    '</fieldset><label class="block">Eat-in preference<select name="diet">' +
+    Object.entries(diets)
+      .map(
+        ([value, label]) =>
+          '<option value="' +
+          value +
+          '"' +
+          (value === current.diet ? ' selected' : '') +
+          '>' +
+          label +
+          '</option>',
+      )
+      .join('') +
+    '</select></label><button class="primary">Save food preferences</button></form>'
+  );
+}
+
+function decisionMenu(section) {
+  const active = state.round && !state.round.chosen;
+  if (section === 'food-menu' || section === 'tv-menu') {
+    const food = section === 'food-menu';
+    const profileAction = food ? 'food-profile' : 'profile';
+    const ready = food ? state.foodProfile : state.profile;
+    const partnerReady = food ? state.partnerFoodReady : state.partnerReady;
+    const heading = food ? 'What are we eating?' : 'What are we watching?';
+    const choices = (food ? ['takeout', 'eat-in'] : ['tv', 'movie'])
+      .map((format) => {
+        const resume = active && state.round.format === format;
+        const action = resume ? 'resume' : format === 'takeout' ? 'takeout-location' : 'start';
+        return button(
+          resume ? 'Resume ' + formats[format].toLowerCase() : formats[format],
+          action,
+          resume,
+          format,
+        );
+      })
+      .join('');
+    return (
+      '<section class="intro"><h1>' +
+      heading +
+      '</h1>' +
+      (!ready
+        ? '<p>Set your preferences to start a round together.</p>'
+        : !partnerReady
+          ? '<p>Waiting for your partner to save their ' +
+            (food ? 'food' : 'TV') +
+            ' preferences.</p>'
+          : '<div class="row" role="group" aria-label="Choose a format">' + choices + '</div>') +
+      button(ready ? 'Edit preferences' : 'Set preferences', profileAction, !ready) +
+      '</section>'
+    );
+  }
+  const last = state.lastChoice;
+  return (
+    '<section class="intro"><h1>What are we deciding?</h1>' +
+    '<div class="row" role="group" aria-label="Choose what to decide">' +
+    button('TV', 'tv-menu') +
+    button('Food', 'food-menu') +
+    '</div>' +
+    (active
+      ? '<p class="decision-note">Both phones switch together. Your picks are saved for when you come back.</p>' +
+        button('Resume ' + formats[state.round.format].toLowerCase(), 'resume', true)
+      : last
+        ? '<section class="panel"><h2>Last pick</h2>' +
+          (isFood(last.kind)
+            ? '<p>' +
+              escape(last.title) +
+              '</p>' +
+              button('View meal', 'meal', false, escape(last.id))
+            : card(last)) +
+          '</section>'
+        : '') +
+    '</section>'
+  );
+}
+
+function takeoutLocation() {
+  return (
+    '<section class="intro"><h1>Takeout near you</h1>' +
+    '<p>Use the UK postcode where you want to order. Your partner sees the postcode district.</p>' +
+    (state.takeoutArea
+      ? button('Resume takeout near ' + escape(state.takeoutArea), 'start', true, 'takeout')
+      : '') +
+    '<form class="panel" data-form="takeout-location"><label class="block">UK postcode' +
+    '<input name="postcode" maxlength="10" placeholder="e.g. SW1A 1AA" required autocapitalize="characters" autocomplete="postal-code"></label>' +
+    '<button class="primary">Find nearby takeaways</button></form></section>'
+  );
+}
+
+const external = (label, href) =>
+  '<a href="' +
+  escape(href) +
+  '" target="_blank" rel="noopener noreferrer">' +
+  escape(label) +
+  '</a>';
+
+function mealDetails(meal) {
+  const heading = '<h1>' + escape(meal.title) + '</h1>';
+  if (meal.kind === 'takeout') {
+    const district = meal.district ?? state.takeoutArea;
+    return (
+      heading +
+      '<p>' +
+      escape(meal.area) +
+      '</p>' +
+      '<p>Search for this business in your delivery app. Check whether it delivers to your address.</p>' +
+      '<ul>' +
+      [
+        ['Deliveroo', 'https://deliveroo.co.uk/'],
+        ['Uber Eats', 'https://www.ubereats.com/gb'],
+        [
+          'Just Eat',
+          'https://www.just-eat.co.uk/' +
+            (district ? 'area/' + encodeURIComponent(district.toLowerCase()) : ''),
+        ],
+        [
+          'Find this takeaway on Google Maps',
+          'https://www.google.com/maps/search/?api=1&query=' +
+            encodeURIComponent(meal.title + ' ' + meal.area),
+        ],
+      ]
+        .map(([label, url]) => '<li>' + external(label, url) + '</li>')
+        .join('') +
+      '</ul>'
+    );
+  }
+  return (
+    heading +
+    '<p>' +
+    escape(meal.minutes) +
+    ' min · Serves 2</p>' +
+    '<section class="panel"><h2>Ingredients</h2><ul class="ingredients">' +
+    meal.ingredients
+      .map(
+        ([amount, ingredient]) =>
+          '<li><label><input type="checkbox"> ' +
+          escape(amount + ' ' + ingredient) +
+          '</label><div class="ingredient-links">' +
+          external(
+            'Asda',
+            'https://www.asda.com/groceries/search/' + encodeURIComponent(ingredient),
+          ) +
+          external(
+            'M&S via Ocado',
+            'https://www.ocado.com/search?entry=' + encodeURIComponent('M&S ' + ingredient),
+          ) +
+          '</div></li>',
+      )
+      .join('') +
+    '</ul><p>Availability depends on your postcode. Check product labels for dietary needs.</p>' +
+    '<p>' +
+    external('Browse Asda Groceries', 'https://www.asda.com/groceries') +
+    '</p></section>' +
+    '<section class="panel"><h2>Method</h2><ol class="recipe-method">' +
+    meal.steps.map((step) => '<li>' + escape(step) + '</li>').join('') +
+    '</ol></section>'
+  );
+}
+
+function foodCard(meal) {
+  const meta = [
+    state.cuisines[meal.cuisine],
+    meal.kind === 'eat-in'
+      ? meal.minutes + ' min · Serves 2'
+      : meal.distance < 0.1
+        ? 'Under 0.1 mi away'
+        : meal.distance.toFixed(1) + ' mi away',
+  ].filter(Boolean);
+  return (
+    '<article class="card" data-card="' +
+    escape(meal.id) +
+    '" data-voting><div class="card-copy">' +
+    '<h2>' +
+    escape(meal.title) +
+    '</h2><p class="metadata">' +
+    escape(meta.join(' · ')) +
+    '</p>' +
+    '<p>' +
+    escape(meal.summary ?? meal.area) +
+    '</p>' +
+    '<div class="vote-controls"><div class="vote-buttons">' +
+    button('Pass', 'no', false, escape(meal.id)) +
+    button('Would eat', 'yes', true, escape(meal.id)) +
+    '</div></div></div></article>'
   );
 }
 
@@ -322,6 +522,12 @@ function render() {
   const active = round && !round.chosen;
   const atHome = screen === 'home';
   const currentFilm = round?.format === 'movie';
+  const foodRound = isFood(round?.format);
+  const meal =
+    screen === 'meal' &&
+    [...(round?.matches ?? []), state.lastChoice].find(
+      (item) => item?.id === mealId && isFood(item.kind),
+    );
   let html;
   let shown;
   const start =
@@ -331,7 +537,7 @@ function render() {
     '</div>';
   if (device.onboarding === 'welcome') {
     html =
-      '<section class="intro"><h1>Welcome to Parc TV</h1><form data-form="welcome">' +
+      '<section class="intro"><h1>Welcome to Parc Picks</h1><form data-form="welcome">' +
       nameField(device.name) +
       '<p>Your name is saved in this browser.</p><div class="row"><button class="primary">Continue</button>' +
       button('Skip', 'skip-name') +
@@ -344,8 +550,8 @@ function render() {
     html = streamingSettings();
   } else if (!state.settings) {
     html =
-      '<section class="intro"><h1>Find something you both want to watch.</h1>' +
-      '<p>Pair your phones and make your picks. When you both say yes, that’s your match.</p>' +
+      '<section class="intro"><h1>Decide what to watch or eat together.</h1>' +
+      '<p>Pair your phones and vote. When you both say yes, that’s a match.</p>' +
       button('Create a pairing', 'create', true) +
       '</section>' +
       '<form class="panel" data-form="join"><h2>Join your partner</h2><label class="block">Pairing code' +
@@ -364,41 +570,27 @@ function render() {
       button(state.paired ? 'Stay connected' : 'Keep pairing', 'settings') +
       button(label, 'confirm-disconnect', true) +
       '</div></section>';
-  } else if (!state.profile || screen === 'profile') {
-    html = profile();
   } else if (!state.paired) {
     html =
-      '<section class="intro"><h1>Pair your phones</h1><p>Have your partner open Parc TV and enter this code.</p>' +
+      '<section class="intro"><h1>Pair your phones</h1><p>Have your partner open Parc Picks and enter this code.</p>' +
       (state.invite
         ? '<strong class="code">' + escape(state.invite) + '</strong>' + button('Copy code', 'copy')
         : button('Get a new code', 'invite', true)) +
       '</section>';
-  } else if (!state.partnerReady) {
-    html =
-      '<section class="intro"><h1>You’re paired</h1><p>Ready when your partner finishes their questionnaire.</p></section>';
-  } else if (!active || atHome) {
-    shown = active ? null : state.lastChoice;
-    html =
-      '<section class="intro"><h1>' +
-      (shown
-        ? 'Tonight’s pick'
-        : device.name
-          ? 'What are we watching, ' + escape(device.name) + '?'
-          : 'What are we watching?') +
-      '</h1>' +
-      (active
-        ? '<p>Both phones switch together. Your picks are saved for when you come back.</p>' +
-          '<div class="row" role="group" aria-label="Choose a format">' +
-          button(currentFilm ? 'Resume films' : 'Resume TV series', 'resume', true) +
-          button(
-            currentFilm ? 'Switch to TV series' : 'Switch to films',
-            'start',
-            false,
-            currentFilm ? 'tv' : 'movie',
-          ) +
-          '</div>'
-        : (shown ? card(shown) : '<p>Start a round with your partner.</p>') + start) +
-      '</section>';
+  } else if (screen === 'profile') {
+    html = profile();
+  } else if (screen === 'food-profile') {
+    html = foodProfile();
+  } else if (screen === 'takeout-location') {
+    html = takeoutLocation();
+  } else if (meal) {
+    html = mealDetails(meal);
+    if (active && foodRound && round.matches.some(({ id }) => id === meal.id)) {
+      html += button('Choose this meal', 'choose', true, escape(meal.id));
+    }
+  } else if (!active || atHome || ['food-menu', 'tv-menu'].includes(screen)) {
+    shown = !active && !screen && !isFood(state.lastChoice?.kind) ? state.lastChoice : null;
+    html = decisionMenu(screen);
   } else {
     const next = round.shows.find((show) => !Object.hasOwn(round.votes, show.id));
     shown = next;
@@ -414,7 +606,14 @@ function render() {
           '<div class="match-copy"><p><span aria-hidden="true">✓</span> You both picked</p><strong>' +
           escape(show.title) +
           '</strong></div>' +
-          button('Watch this', 'choose', false, show.id) +
+          (foodRound
+            ? button(
+                show.kind === 'eat-in' ? 'View recipe' : 'View takeaway',
+                'meal',
+                false,
+                escape(show.id),
+              )
+            : button('Watch this', 'choose', false, show.id)) +
           '</div>',
       )
       .join('');
@@ -424,22 +623,32 @@ function render() {
       button('← Home', 'home') +
       (next
         ? '<span>' +
-          (currentFilm ? 'Film ' : 'Show ') +
+          (foodRound ? 'Pick ' : currentFilm ? 'Film ' : 'Show ') +
           (index + 1) +
           ' of ' +
           round.shows.length +
           '</span>'
         : '') +
       '</div><h1>' +
-      (round.phase === 'fallback'
-        ? currentFilm
-          ? 'More films to try'
-          : 'A few more ideas'
-        : currentFilm
-          ? 'Films for tonight'
-          : 'Pick for tonight') +
+      (foodRound
+        ? round.phase === 'fallback'
+          ? 'More food ideas'
+          : round.format === 'takeout'
+            ? 'Takeout near ' + escape(state.takeoutArea)
+            : 'Eat in tonight'
+        : round.phase === 'fallback'
+          ? currentFilm
+            ? 'More films to try'
+            : 'A few more ideas'
+          : currentFilm
+            ? 'Films for tonight'
+            : 'Pick for tonight') +
       '</h1>';
-    html += matchList;
+    if (foodRound && round.format === 'takeout') {
+      html +=
+        '<p>Nearby businesses from the Food Standards Agency. Check delivery with your ordering app.</p>';
+    }
+    html += (foodRound && matchList ? '<h2>Your matches</h2>' : '') + matchList;
     if (next) {
       html +=
         '<div class="progress" aria-hidden="true">' +
@@ -447,19 +656,24 @@ function render() {
           .map((_, i) => '<span' + (i < index ? ' class="done"' : '') + '></span>')
           .join('') +
         '</div>' +
-        card(next, { voting: true });
+        (foodRound ? foodCard(next) : card(next, { voting: true }));
     } else if (!round.totalDone) {
       html += '<p>Waiting for your partner to finish picking.</p>';
     } else if (round.matches.length) {
-      html += '<p>Choose a match above, or start a new round.</p>' + start;
+      html +=
+        '<p>Choose a match above, or start a new round.</p>' +
+        (foodRound ? button('Start a new round', 'start', true, round.format) : start);
     } else if (round.phase === 'swipe') {
       html +=
         '<p>No matches this round. Try a few fresh suggestions based on both of your tastes and tonight’s picks.</p>' +
-        button(currentFilm ? 'Suggest more films' : 'Show suggestions', 'fallback', true);
+        '<div class="row">' +
+        button(currentFilm ? 'Suggest more films' : 'Show suggestions', 'fallback', true) +
+        (foodRound ? button('Start a new round', 'start', false, round.format) : '') +
+        '</div>';
     } else {
       html +=
-        '<p>No matches tonight. Try changing your tastes or streaming services before starting another round.</p>' +
-        start;
+        '<p>No matches tonight. You can start another round or update your preferences.</p>' +
+        (foodRound ? button('Start a new round', 'start', true, round.format) : start);
     }
   }
   const nextNav =
@@ -470,10 +684,7 @@ function render() {
             'Back',
             ['streaming', 'disconnect', 'install-guide'].includes(screen) ? 'settings' : 'back',
           )
-        : '<div class="row">' +
-          (state.profile ? button('My taste', 'profile') : '') +
-          button('Settings', 'settings') +
-          '</div>';
+        : '<div class="row">' + button('Settings', 'settings') + '</div>';
   if (nav.dataset.content !== nextNav) {
     nav.innerHTML = nextNav;
     nav.dataset.content = nextNav;
@@ -482,6 +693,10 @@ function render() {
     ? '<a href="https://www.themoviedb.org/">TMDB</a> supplies catalogue data. This product uses the TMDB API but is not endorsed or certified by TMDB. Streaming data by <a href="https://www.justwatch.com/">JustWatch</a>.'
     : 'Series from <a href="https://www.tvmaze.com/">TVmaze</a> · Films and posters from <a href="https://v3-cinemeta.strem.io/manifest.json">Cinemeta</a> · Starter TV popularity from ' +
       '<a href="https://doc.wikimedia.org/generated-data-platform/aqs/analytics-api/reference/page-views.html">Wikipedia page views</a>';
+  if (foodRound || ['food-menu', 'takeout-location', 'food-profile', 'meal'].includes(screen)) {
+    footer.innerHTML =
+      'Nearby takeaway data from <a href="https://ratings.food.gov.uk/open-data">Food Standards Agency</a> under the <a href="https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/">Open Government Licence</a> · Postcode lookup by <a href="https://postcodes.io/">Postcodes.io</a>';
+  }
   if (html !== visible) {
     const previousCard = app.querySelector('[data-card]')?.dataset.card;
     const previousMatches = new Set(
@@ -508,6 +723,7 @@ function render() {
   if (
     state.live &&
     shown &&
+    !foodRound &&
     (typeof shown.id === 'number' || shown.movieId || /^movie-\d+$/.test(shown.id))
   ) {
     loadDetails(shown);
@@ -554,7 +770,8 @@ async function act(action, data = {}) {
       }
     }
     state = result;
-    screen = action === 'settings' ? 'settings' : '';
+    screen =
+      { settings: 'settings', profile: 'tv-menu', 'food-profile': 'food-menu' }[action] ?? '';
     started = action === 'start';
   } catch (error) {
     status.textContent = error.message;
@@ -583,15 +800,14 @@ async function refresh() {
     if (current?.settings && !response.settings) {
       screen = '';
       status.textContent = 'This pairing ended.';
-    } else if (screen && !['home', 'disconnect'].includes(screen)) {
+    } else if (screen && !['home', 'disconnect', 'tv-menu', 'food-menu', 'meal'].includes(screen)) {
       state = response;
       return;
-    } else if (changedRound && (!screen || screen === 'home')) {
+    } else if (changedRound && screen !== 'disconnect') {
       screen = '';
       window.scrollTo(0, 0);
       if (current?.round?.format !== nextRound.format && current?.round) {
-        status.textContent =
-          nextRound.format === 'movie' ? 'Switched to films.' : 'Switched to TV series.';
+        status.textContent = 'Switched to ' + formats[nextRound.format].toLowerCase() + '.';
       }
     }
     state = response;
@@ -607,16 +823,28 @@ document.addEventListener('click', async (event) => {
   const control = event.target.closest('button[data-action]');
   if (!control || busy) return;
   const { action, id } = control.dataset;
-  if (action === 'home' || action === 'resume') {
-    screen = action === 'home' ? 'home' : '';
+  if (['home', 'resume', 'tv-menu', 'food-menu', 'takeout-location', 'meal'].includes(action)) {
+    screen = action === 'resume' ? '' : action;
+    mealId = action === 'meal' ? id : null;
     status.textContent = '';
     render();
     window.scrollTo(0, 0);
     focusHeading();
   } else if (['profile', 'settings', 'disconnect', 'install-guide', 'back'].includes(action)) {
     status.textContent = '';
-    screen = action === 'back' ? '' : action;
+    const parent = {
+      profile: 'tv-menu',
+      'food-profile': 'food-menu',
+      'takeout-location': 'food-menu',
+      'tv-menu': 'home',
+      'food-menu': 'home',
+    };
+    screen = action === 'back' ? (parent[screen] ?? '') : action;
     render();
+  } else if (action === 'food-profile') {
+    screen = action;
+    render();
+    focusHeading();
   } else if (action === 'skip-name' || action === 'finish-onboarding') {
     onboarding(
       action === 'skip-name' ? 'welcome' : 'done',
@@ -675,6 +903,14 @@ app.addEventListener('submit', (event) => {
       avoid: form.getAll('avoid').map(Number),
       favourites: form.get('favourites').split(','),
     });
+  if (action === 'food-profile')
+    act(action, {
+      likes: form.getAll('likes'),
+      avoid: form.getAll('avoid'),
+      diet: form.get('diet'),
+    });
+  if (action === 'takeout-location')
+    act('start', { format: 'takeout', round: state.round?.id, postcode: form.get('postcode') });
   if (action === 'settings')
     act(action, {
       region: form.get('region'),

@@ -310,6 +310,31 @@ input[type='checkbox'] {
   font-size: 0.9rem;
   font-variant-numeric: tabular-nums;
 }
+.decision-note {
+  margin-top: 16px;
+}
+.ingredients {
+  list-style: none;
+  padding: 0;
+}
+.ingredients li {
+  border-bottom: 1px solid var(--line);
+  padding: 10px 0;
+}
+.ingredients label {
+  display: block;
+}
+.ingredient-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 4px 0 0 24px;
+  font-size: 0.9rem;
+}
+.recipe-method li {
+  margin-bottom: 10px;
+  line-height: 1.55;
+}
 .card {
   display: grid;
   align-items: center;

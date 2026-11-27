@@ -176,7 +176,7 @@ test('two devices can pair, exhaust the deck, match on a suggestion, and retain 
   const first = client(),
     second = client(),
     stranger = client();
-  assert.match(await first('/'), /Parc TV/);
+  assert.match(await first('/'), /Parc Picks/);
   const base = 'http://127.0.0.1:' + port;
   const page = await fetch(base);
   assert.match(page.headers.get('content-security-policy'), /frame-ancestors 'none'/);
@@ -307,4 +307,35 @@ test('two devices can pair, exhaust the deck, match on a suggestion, and retain 
   ]);
   await first('/api/choose', { round: filmFallback.id, show: chosenFilm.id });
   assert.deepEqual((await second('/api/state')).lastChoice, chosenFilm);
+
+  const firstFood = await first('/api/food-profile', { likes: ['indian'], diet: 'vegan' });
+  assert.equal(firstFood.partnerFoodReady, false);
+  await first('/api/start', { round: filmFallback.id, format: 'eat-in' }, 409);
+  await second('/api/food-profile', { likes: ['indian'], avoid: ['british'] });
+  assert.deepEqual((await first('/api/state')).profile.likes, [35]);
+  await first(
+    '/api/start',
+    { round: filmFallback.id, format: 'takeout', postcode: 'invalid' },
+    422,
+  );
+  const { round: food } = await first('/api/start', { round: filmFallback.id, format: 'eat-in' });
+  assert.equal(food.format, 'eat-in');
+  assert.equal(food.shows[0].cuisine, 'indian');
+  assert.ok(food.shows.every((meal) => meal.diet === 'vegan' && meal.cuisine !== 'british'));
+  const dish = food.shows[0];
+  await Promise.all([vote(first, food, dish, true), vote(second, food, dish, true)]);
+  const partnerFood = (await second('/api/state')).round;
+  assert.deepEqual(partnerFood.matches, [dish]);
+  assert.ok(partnerFood.matches[0].ingredients.length);
+  assert.ok(partnerFood.matches[0].steps.length);
+  const { round: tvBetween } = await second('/api/start', { round: food.id, format: 'tv' });
+  assert.equal(tvBetween.format, 'tv');
+  const { round: foodAgain } = await first('/api/start', { round: tvBetween.id, format: 'eat-in' });
+  assert.deepEqual(foodAgain.matches, [dish]);
+  assert.equal((await second('/api/state')).round.id, foodAgain.id);
+  await second('/api/choose', { round: foodAgain.id, show: dish.id });
+  assert.deepEqual((await first('/api/state')).lastChoice, dish);
+  await second('/api/disconnect', { paired: true });
+  const recreated = await first('/api/create', {});
+  assert.deepEqual(recreated.foodProfile, { likes: ['indian'], avoid: [], diet: 'vegan' });
 });

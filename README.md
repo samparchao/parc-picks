@@ -1,6 +1,12 @@
-# Parc TV
+# Parc Picks
 
-An installable web app for two people to pick a TV series or film together in about five minutes. Pair with a single-use code, fill in a short questionnaire, and choose **TV series** or **Films** when starting a round. Mutual yes votes appear on both phones. If both finish with zero matches, open up to three fresh suggestions in the same format, ranked using both profiles and tonight’s positive swipes.
+An installable web app for two people to decide what to watch or eat together. Pair with a single-use code, choose **TV** or **Food**, and set your preferences for that section. Mutual yes votes appear on both phones. Switching formats keeps votes and matches in the paused round so you can return to them.
+
+## Food in the UK
+
+**Takeout** resolves a UK postcode through [Postcodes.io](https://postcodes.io/) and uses [Food Standards Agency open data](https://ratings.food.gov.uk/open-data) to find listed takeaways within three miles. The postcode stays with the pairing while the round can be resumed. The partner view displays the postcode district. Takeaway cuisine hints come from the business name. Matches link out to Deliveroo, Uber Eats and Just Eat so you can check menus, availability and delivery at your address. The public developer portals are geared toward partner integrations, including [Deliveroo](https://developers.deliveroo.com/), [Uber Eats](https://developer.uber.com/docs/eats/guides/getting-started) and [Just Eat](https://developers.just-eat.com/).
+
+**Eat in** ranks a built-in recipe collection using both people’s cuisine and cooking preferences. Each match opens a recipe for two with an ingredient checklist, preparation steps and grocery handoffs to [Asda](https://www.asda.com/groceries) and [M&S via Ocado](https://www.marksandspencer.com/help-and-support/shopping-in-store-and-online). Check stock, delivery coverage and product labels at the retailer.
 
 ## Run locally
 
@@ -28,7 +34,7 @@ Avoided genres and titles either partner has marked **Have watched** are filtere
 
 ## Hosting and branches
 
-Production runs at [parc-tv.sam-parchao.workers.dev](https://parc-tv.sam-parchao.workers.dev) on the `parc-tv` Cloudflare Worker with the `parc-tv-production` D1 database. Apply `schema.sql` to a new database before its first deploy. Run `node build-worker.mjs` and upload `worker-entry.mjs`, `worker.mjs`, `api.mjs`, `store.mjs`, `catalogue.mjs`, `films.mjs`, `ratings.mjs`, `tvmaze.mjs`, and the generated `.deploy/assets.mjs` and `.deploy/version.mjs` as Worker modules, using `worker-release.json` as upload metadata. Set `TMDB_TOKEN` as a Worker secret to enable subscription-provider filtering.
+Production runs at [parc-tv.sam-parchao.workers.dev](https://parc-tv.sam-parchao.workers.dev) on the `parc-tv` Cloudflare Worker with the `parc-tv-production` D1 database. Apply `schema.sql` to a new database before its first deploy. Run `node build-worker.mjs` and upload `worker-entry.mjs`, `worker.mjs`, `api.mjs`, `store.mjs`, `catalogue.mjs`, `films.mjs`, `ratings.mjs`, `tvmaze.mjs`, `food.mjs`, and the generated `.deploy/assets.mjs` and `.deploy/version.mjs` as Worker modules, using `worker-release.json` as upload metadata. Set `TMDB_TOKEN` as a Worker secret to enable subscription-provider filtering.
 
 The Node server is also supported with a persistent SQLite volume. Set `PARC_DB` to a durable file path. Behind HTTPS, set `PARC_HTTPS=1` for secure cookies and `PARC_ORIGIN` to the exact public origin. The local server limits pairing attempts by the direct connection IP. If a reverse proxy serves many clients, apply per-client limits there as well. Back up the SQLite file using an online SQLite backup or after stopping the process.
 

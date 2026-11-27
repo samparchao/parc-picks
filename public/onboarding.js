@@ -3,7 +3,7 @@ const platforms = [
     'iPhone and iPad',
     'Safari',
     [
-      'Open Parc TV in Safari and tap Share. On some layouts, open the page menu first.',
+      'Open Parc Picks in Safari and tap Share. On some layouts, open the page menu first.',
       'Choose Add to Home Screen. If Open as Web App appears, turn it on.',
       'Tap Add.',
     ],
@@ -12,7 +12,7 @@ const platforms = [
     'Android',
     'Chrome',
     [
-      'Open Parc TV in Chrome and tap the three-dot menu.',
+      'Open Parc Picks in Chrome and tap the three-dot menu.',
       'Choose Add to Home screen, then Install if it’s offered.',
     ],
   ],
@@ -20,7 +20,7 @@ const platforms = [
     'Windows',
     'Microsoft Edge',
     [
-      'Open Parc TV in Edge and look for the install icon in the address bar.',
+      'Open Parc Picks in Edge and look for the install icon in the address bar.',
       'You can also open the Edge menu and look for Apps, then choose Install this site as an app.',
     ],
   ],
@@ -28,7 +28,7 @@ const platforms = [
     'Mac',
     'Safari',
     [
-      'Open Parc TV in Safari on macOS Sonoma or later.',
+      'Open Parc Picks in Safari on macOS Sonoma or later.',
       'Choose Share, then Add to Dock. Click Add.',
     ],
   ],
@@ -36,7 +36,7 @@ const platforms = [
     'Chromebook, Linux and other computers',
     'Chrome',
     [
-      'Open Parc TV in Chrome and look for the install icon in the address bar.',
+      'Open Parc Picks in Chrome and look for the install icon in the address bar.',
       'You can also open the Chrome menu and choose Cast, save, and share, then Install page as app.',
     ],
   ],
@@ -66,10 +66,10 @@ export function installGuide({ firstRun, button }) {
     )
     .join('');
   return (
-    '<h1>Install Parc TV</h1><p>Choose your device for installation steps, or continue in your browser.</p>' +
+    '<h1>Install Parc Picks</h1><p>Choose your device for installation steps, or continue in your browser.</p>' +
     '<div class="install-devices">' +
     platformsHtml +
     '</div>' +
-    (firstRun ? button('Continue to Parc TV', 'finish-onboarding', true) : '')
+    (firstRun ? button('Continue to Parc Picks', 'finish-onboarding', true) : '')
   );
 }

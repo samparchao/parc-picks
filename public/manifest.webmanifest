@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "Parc TV",
-  "short_name": "Parc TV",
+  "name": "Parc Picks",
+  "short_name": "Parc Picks",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#131515",
