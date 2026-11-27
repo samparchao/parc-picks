@@ -253,20 +253,47 @@ test('two devices can pair, exhaust the deck, match on a suggestion, and retain 
   assert.equal(newRound.round.format, 'tv');
   assert.ok(newRound.round.shows.every((item) => item.id !== watched.id));
   await first('/api/start', { format: 'invalid' }, 400);
-  for (const title of newRound.round.shows) {
-    await Promise.all([
-      vote(first, newRound.round, title, false),
-      vote(second, newRound.round, title, false),
-    ]);
-  }
-  const { round: films } = await first('/api/start', { round: newRound.round.id, format: 'movie' });
+  const firstSeries = newRound.round.shows[0];
+  await vote(first, newRound.round, firstSeries, true);
+  await vote(second, newRound.round, firstSeries, false);
+  const filmSwitch = { round: newRound.round.id, format: 'movie' };
+  const [{ round: firstFilms }, { round: partnerFilms }] = await Promise.all([
+    first('/api/start', filmSwitch),
+    second('/api/start', filmSwitch),
+  ]);
+  assert.equal(firstFilms.id, partnerFilms.id);
   const isFilm = (title) => title.id.startsWith('starter-film-');
-  assert.equal(films.format, 'movie');
-  assert.equal(films.shows.length, 8);
-  assert.ok(films.shows.every(isFilm));
+  assert.equal(firstFilms.format, 'movie');
+  assert.equal(firstFilms.shows.length, 8);
+  assert.ok(firstFilms.shows.every(isFilm));
+  const firstFilm = firstFilms.shows[0];
+  await vote(first, firstFilms, firstFilm, false);
+  await vote(second, firstFilms, firstFilm, false);
   const existingRound = await second('/api/start', { format: 'tv' });
-  assert.equal(existingRound.round.id, films.id);
-  for (const title of films.shows) {
+  assert.equal(existingRound.round.id, firstFilms.id);
+  await second('/api/start', { round: newRound.round.id, format: 'tv' }, 409);
+  await second('/api/vote', { round: newRound.round.id, show: firstSeries.id, yes: true }, 409);
+
+  const { round: resumedSeries } = await second('/api/start', {
+    round: firstFilms.id,
+    format: 'tv',
+  });
+  assert.notEqual(resumedSeries.id, newRound.round.id);
+  assert.deepEqual(resumedSeries.shows, newRound.round.shows);
+  assert.equal(resumedSeries.votes[firstSeries.id], false);
+  const { round: firstViewOfSeries } = await first('/api/state');
+  assert.equal(firstViewOfSeries.id, resumedSeries.id);
+  assert.equal(firstViewOfSeries.votes[firstSeries.id], true);
+
+  const { round: films } = await first('/api/start', { round: resumedSeries.id, format: 'movie' });
+  assert.equal(films.format, 'movie');
+  assert.notEqual(films.id, firstFilms.id);
+  assert.deepEqual(films.shows, firstFilms.shows);
+  assert.equal(films.votes[firstFilm.id], false);
+  const { round: secondViewOfFilms } = await second('/api/state');
+  assert.equal(secondViewOfFilms.id, films.id);
+  assert.equal(secondViewOfFilms.votes[firstFilm.id], false);
+  for (const title of films.shows.slice(1)) {
     await Promise.all([vote(first, films, title, false), vote(second, films, title, false)]);
   }
   const { round: filmFallback } = await second('/api/fallback', { round: films.id });

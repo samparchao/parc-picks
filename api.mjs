@@ -190,6 +190,7 @@ export function createHandler({
         const id = match[1];
         const stored =
           couple.round?.shows.find((show) => String(show.id) === id) ??
+          couple.pausedRound?.shows.find((show) => String(show.id) === id) ??
           (String(couple.lastChoice?.id) === id ? couple.lastChoice : null);
         if (stored) {
           const tmdbId = stored.movieId ? 'movie-' + stored.movieId : id;
@@ -289,22 +290,33 @@ export function createHandler({
           ),
         };
       } else if (path === '/api/start') {
-        const format = data.format ?? round?.format ?? 'tv';
+        const currentFormat = round?.format ?? 'tv';
+        const format = data.format ?? currentFormat;
         if (format !== 'tv' && format !== 'movie') fail(400, 'Choose TV series or films.');
         if (!couple.profiles.every(Boolean))
           fail(409, 'Both people need to finish the questionnaire first.');
-        if (
-          !round ||
-          round.chosen ||
-          (finished(round, 0) && finished(round, 1) && data.round === round.id)
-        ) {
-          couple.round = await roundFor(couple, format);
-          if (!couple.round.shows.length)
-            fail(
-              422,
-              'No unwatched titles fit your preferences. Try changing your genres or services.',
-            );
+
+        // A format change must be based on the active round the device saw.
+        if (round && data.round !== round.id) {
+          if (format === currentFormat || data.round === undefined) return view(couple, token);
+          fail(409, 'Your partner changed the round. Pick a format from Home again.');
         }
+        const switching = round && format !== currentFormat;
+        if (round && !switching && !round.chosen && !(finished(round, 0) && finished(round, 1)))
+          return view(couple, token);
+
+        const paused = switching && couple.pausedRound?.format === format && couple.pausedRound;
+        // Give a resumed deck a fresh ID so delayed requests cannot change its new activation.
+        couple.round = paused
+          ? { ...paused, id: crypto.randomUUID() }
+          : await roundFor(couple, format);
+        if (!couple.round.shows.length)
+          fail(
+            422,
+            'No unwatched titles fit your preferences. Try changing your genres or services.',
+          );
+        if (switching)
+          couple.pausedRound = round.chosen ? null : { ...round, format: currentFormat };
       } else if (path === '/api/vote' || path === '/api/choose') {
         if (!round || round.id !== data.round || round.chosen)
           fail(409, 'This round has moved on.');

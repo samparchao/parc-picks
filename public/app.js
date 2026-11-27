@@ -35,14 +35,18 @@ function saveDevice() {
   }
 }
 
+function focusHeading() {
+  const heading = app.querySelector('h1');
+  heading?.setAttribute('tabindex', '-1');
+  heading?.focus({ preventScroll: true });
+}
+
 function onboarding(action, name) {
   if (typeof name === 'string') device.name = name.trim().slice(0, 40);
   device.onboarding = action === 'welcome' ? 'install' : 'done';
   saveDevice();
   render();
-  const heading = app.querySelector('h1');
-  heading?.setAttribute('tabindex', '-1');
-  heading?.focus({ preventScroll: true });
+  focusHeading();
 }
 // Starter catalogue artwork supplied by TVmaze.
 const starterPosters = {
@@ -315,6 +319,9 @@ function ratings({ rating, imdbId, imdbScore }) {
 function render() {
   if (!state) return;
   const { round } = state;
+  const active = round && !round.chosen;
+  const atHome = screen === 'home';
+  const currentFilm = round?.format === 'movie';
   let html;
   let shown;
   const start =
@@ -369,8 +376,8 @@ function render() {
   } else if (!state.partnerReady) {
     html =
       '<section class="intro"><h1>You’re paired</h1><p>Ready when your partner finishes their questionnaire.</p></section>';
-  } else if (!round || round.chosen) {
-    shown = state.lastChoice;
+  } else if (!active || atHome) {
+    shown = active ? null : state.lastChoice;
     html =
       '<section class="intro"><h1>' +
       (shown
@@ -379,8 +386,18 @@ function render() {
           ? 'What are we watching, ' + escape(device.name) + '?'
           : 'What are we watching?') +
       '</h1>' +
-      (shown ? card(shown) : '<p>Start a round with your partner.</p>') +
-      start +
+      (active
+        ? '<p>Both phones switch together. Your picks are saved for when you come back.</p>' +
+          '<div class="row" role="group" aria-label="Choose a format">' +
+          button(currentFilm ? 'Resume films' : 'Resume TV series', 'resume', true) +
+          button(
+            currentFilm ? 'Switch to TV series' : 'Switch to films',
+            'start',
+            false,
+            currentFilm ? 'tv' : 'movie',
+          ) +
+          '</div>'
+        : (shown ? card(shown) : '<p>Start a round with your partner.</p>') + start) +
       '</section>';
   } else {
     const next = round.shows.find((show) => !Object.hasOwn(round.votes, show.id));
@@ -402,26 +419,26 @@ function render() {
       )
       .join('');
     const index = Object.keys(round.votes).length;
-    const film = round.format === 'movie';
     html =
-      '<div class="round-heading"><h1>' +
-      (round.phase === 'fallback'
-        ? film
-          ? 'More films to try'
-          : 'A few more ideas'
-        : film
-          ? 'Films for tonight'
-          : 'Pick for tonight') +
-      '</h1>' +
+      '<div class="round-toolbar">' +
+      button('← Home', 'home') +
       (next
         ? '<span>' +
-          (film ? 'Film ' : 'Show ') +
+          (currentFilm ? 'Film ' : 'Show ') +
           (index + 1) +
           ' of ' +
           round.shows.length +
           '</span>'
         : '') +
-      '</div>';
+      '</div><h1>' +
+      (round.phase === 'fallback'
+        ? currentFilm
+          ? 'More films to try'
+          : 'A few more ideas'
+        : currentFilm
+          ? 'Films for tonight'
+          : 'Pick for tonight') +
+      '</h1>';
     html += matchList;
     if (next) {
       html +=
@@ -438,7 +455,7 @@ function render() {
     } else if (round.phase === 'swipe') {
       html +=
         '<p>No matches this round. Try a few fresh suggestions based on both of your tastes and tonight’s picks.</p>' +
-        button(film ? 'Suggest more films' : 'Show suggestions', 'fallback', true);
+        button(currentFilm ? 'Suggest more films' : 'Show suggestions', 'fallback', true);
     } else {
       html +=
         '<p>No matches tonight. Try changing your tastes or streaming services before starting another round.</p>' +
@@ -448,7 +465,7 @@ function render() {
   const nextNav =
     device.onboarding !== 'done'
       ? ''
-      : screen
+      : screen && !atHome
         ? button(
             'Back',
             ['streaming', 'disconnect', 'install-guide'].includes(screen) ? 'settings' : 'back',
@@ -514,6 +531,7 @@ async function loadDetails(show) {
 
 async function act(action, data = {}) {
   if (busy) return;
+  let started = false;
   const focusedVote = document.activeElement.matches('.vote-controls button:focus-visible')
     ? document.activeElement.dataset.action
     : null;
@@ -537,12 +555,17 @@ async function act(action, data = {}) {
     }
     state = result;
     screen = action === 'settings' ? 'settings' : '';
+    started = action === 'start';
   } catch (error) {
     status.textContent = error.message;
   } finally {
     busy = false;
     render();
     document.querySelectorAll('button').forEach((el) => (el.disabled = false));
+    if (started) {
+      window.scrollTo(0, 0);
+      focusHeading();
+    }
     if (focusedVote)
       app.querySelector('.vote-controls [data-action="' + focusedVote + '"]')?.focus();
   }
@@ -555,11 +578,21 @@ async function refresh() {
     const current = state;
     const response = await request('state');
     if (busy || current !== state) return;
+    const nextRound = response.round;
+    const changedRound = nextRound && nextRound.id !== current?.round?.id;
     if (current?.settings && !response.settings) {
       screen = '';
       status.textContent = 'This pairing ended.';
-    } else if (screen && screen !== 'disconnect') {
+    } else if (screen && !['home', 'disconnect'].includes(screen)) {
+      state = response;
       return;
+    } else if (changedRound && (!screen || screen === 'home')) {
+      screen = '';
+      window.scrollTo(0, 0);
+      if (current?.round?.format !== nextRound.format && current?.round) {
+        status.textContent =
+          nextRound.format === 'movie' ? 'Switched to films.' : 'Switched to TV series.';
+      }
     }
     state = response;
     render();
@@ -574,7 +607,13 @@ document.addEventListener('click', async (event) => {
   const control = event.target.closest('button[data-action]');
   if (!control || busy) return;
   const { action, id } = control.dataset;
-  if (['profile', 'settings', 'disconnect', 'install-guide', 'back'].includes(action)) {
+  if (action === 'home' || action === 'resume') {
+    screen = action === 'home' ? 'home' : '';
+    status.textContent = '';
+    render();
+    window.scrollTo(0, 0);
+    focusHeading();
+  } else if (['profile', 'settings', 'disconnect', 'install-guide', 'back'].includes(action)) {
     status.textContent = '';
     screen = action === 'back' ? '' : action;
     render();
@@ -722,7 +761,7 @@ setInterval(() => {
   if (!state?.settings && state) return;
   const waiting = !state?.paired || !state.partnerReady;
   const activeRound = state?.round && !state.round.chosen;
-  const interval = waiting || activeRound ? 2000 : 8000;
+  const interval = waiting || activeRound || !state?.round ? 2000 : 8000;
   if (Date.now() - lastPoll < interval) return;
   lastPoll = Date.now();
   refresh();

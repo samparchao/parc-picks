@@ -289,14 +289,23 @@ input[type='checkbox'] {
   letter-spacing: 0.12em;
   margin: 16px 0;
 }
-.round-heading {
+.round-toolbar {
   display: flex;
-  flex-wrap: wrap;
   justify-content: space-between;
-  align-items: baseline;
-  column-gap: 16px;
+  align-items: center;
+  gap: 16px;
+  margin: -12px 0 8px;
 }
-.round-heading span {
+.round-toolbar button {
+  padding-inline: 0 8px;
+  color: var(--accent);
+  background: transparent;
+  border-color: transparent;
+}
+.round-toolbar button:hover {
+  text-decoration: underline;
+}
+.round-toolbar span {
   color: var(--muted);
   font-size: 0.9rem;
   font-variant-numeric: tabular-nums;
