@@ -104,7 +104,7 @@ const button = (label, action, primary = false, id = '') =>
   '<button type="button" data-action="' +
   action +
   '" data-id="' +
-  id +
+  escape(id) +
   '"' +
   (primary ? ' class="primary"' : '') +
   '>' +
@@ -136,7 +136,7 @@ function chips(items, name, selected) {
           '<label class="chip"><input type="checkbox" name="' +
           name +
           '" value="' +
-          id +
+          escape(id) +
           '"' +
           (selected.some((value) => String(value) === String(id)) ? ' checked' : '') +
           '>' +
@@ -273,10 +273,7 @@ function decisionMenu(section) {
       : last
         ? '<section class="panel"><h2>Last pick</h2>' +
           (isFood(last.kind)
-            ? '<p>' +
-              escape(last.title) +
-              '</p>' +
-              button('View meal', 'meal', false, escape(last.id))
+            ? '<p>' + escape(last.title) + '</p>' + button('View meal', 'meal', false, last.id)
             : card(last)) +
           '</section>'
         : '') +
@@ -435,8 +432,8 @@ function foodCard(meal) {
     '</p>' +
     (takeaway ? hygieneRating(meal) : '') +
     '<div class="vote-controls"><div class="vote-buttons">' +
-    button('Pass', 'no', false, escape(meal.id)) +
-    button('Would eat', 'yes', true, escape(meal.id)) +
+    button('Pass', 'no', false, meal.id) +
+    button('Would eat', 'yes', true, meal.id) +
     '</div></div></div></article>'
   );
 }
@@ -467,7 +464,15 @@ function settings() {
       '</section>'
     : '';
   return (
-    '<h1>Settings</h1><section class="panel"><h2>This device</h2>' +
+    '<h1>Settings</h1>' +
+    '<section class="panel about-app" aria-labelledby="about-title">' +
+    '<img src="/icon.svg?v=parc-picks-1" width="40" height="40" alt="">' +
+    '<div><h2 id="about-title">About Parc Picks</h2><p class="about-version">Version ' +
+    escape(state.version) +
+    (state.build ? ' · Build <code>' + escape(state.build) + '</code>' : '') +
+    '</p><p>Made by Samuel Teixeira Parchão</p><p>Decide what to watch or eat together.</p>' +
+    external('Project on GitHub ↗', 'https://github.com/samparchao/parc-tv') +
+    '</div></section><section class="panel"><h2>This device</h2>' +
     '<form class="device-name" data-form="name">' +
     nameField(device.name) +
     '<button>Save name</button></form>' +
@@ -482,11 +487,7 @@ function settings() {
     button('How to install', 'install-guide') +
     '</div></section>' +
     streaming +
-    pairing +
-    '<section class="panel"><h2>About</h2><p>Made by: Sam Parchao</p>' +
-    '<p>Version ' +
-    escape(state.version) +
-    '</p></section>'
+    pairing
   );
 }
 
@@ -532,7 +533,7 @@ function card(show, { voting = false } = {}) {
     '<article class="card' +
     (artwork ? ' with-poster' : '') +
     '" data-card="' +
-    show.id +
+    escape(show.id) +
     '"' +
     (voting ? ' data-voting' : '') +
     '>' +
@@ -668,7 +669,7 @@ function render() {
   } else if (meal) {
     html = mealDetails(meal);
     if (active && foodRound && round.matches.some(({ id }) => id === meal.id)) {
-      html += button('Choose this meal', 'choose', true, escape(meal.id));
+      html += button('Choose this meal', 'choose', true, meal.id);
     }
   } else if (!active || atHome || ['food-menu', 'tv-menu'].includes(screen)) {
     shown = !active && !screen && !isFood(state.lastChoice?.kind) ? state.lastChoice : null;
@@ -680,9 +681,9 @@ function render() {
       .map(
         (show) =>
           '<div class="match" data-match="' +
-          round.id +
+          escape(round.id) +
           ':' +
-          show.id +
+          escape(show.id) +
           '">' +
           posterImage(show, 'match-poster') +
           '<div class="match-copy"><p><span aria-hidden="true">✓</span> You both picked</p><strong>' +
@@ -693,7 +694,7 @@ function render() {
                 show.kind === 'eat-in' ? 'View recipe' : 'View takeaway',
                 'meal',
                 false,
-                escape(show.id),
+                show.id,
               )
             : button('Watch this', 'choose', false, show.id)) +
           '</div>',
@@ -818,7 +819,7 @@ async function loadDetails(show) {
   if (detailCache.has(key) || fetching.has(key)) return;
   fetching.add(key);
   try {
-    detailCache.set(key, await request('show/' + show.id));
+    detailCache.set(key, await request('show/' + encodeURIComponent(show.id)));
     if (!busy) render();
   } catch {
     detailCache.set(key, null);

@@ -84,7 +84,7 @@ function checkWrite(request, origin) {
   const fetchSite = request.headers.get('sec-fetch-site');
   const declaredOrigin = request.headers.get('origin');
   if ((fetchSite && fetchSite !== 'same-origin') || (declaredOrigin && declaredOrigin !== origin)) {
-    fail(403, 'Requests must come from Parc TV.');
+    fail(403, 'Requests must come from Parc Picks.');
   }
   if (
     request.headers.get('content-type')?.split(';', 1)[0].trim().toLowerCase() !==
@@ -117,6 +117,7 @@ function ids(values, predicate) {
 export function createHandler({
   store,
   version,
+  revision,
   secureCookies,
   publicOrigin,
   catalogueOptions,
@@ -124,12 +125,13 @@ export function createHandler({
   findTakeaways = nearbyTakeaways,
 }) {
   const live = Boolean(catalogueOptions.token);
+  const build = /^[\da-f]{7,40}$/i.test(revision ?? '') ? revision.slice(0, 12) : undefined;
   const tvProfile = (profile) => (Array.isArray(profile?.likes) ? profile : null);
   const savedRounds = (couple) =>
     couple.pausedRounds ??
     (couple.pausedRound ? { [couple.pausedRound.format ?? 'tv']: couple.pausedRound } : {});
   function view(couple, token) {
-    const base = { genres, cuisines, live, version };
+    const base = { genres, cuisines, live, version, build };
     if (!couple) return base;
     const seat = couple.members.indexOf(token);
     const round = couple.round;
@@ -471,8 +473,10 @@ export function createHandler({
       const result = await api(request, url.pathname, token, ip, publicOrigin ?? url.origin);
       return Response.json(result, { headers });
     } catch (error) {
-      if (!error.status)
-        console.error(JSON.stringify({ event: 'api_error', message: error.message }));
+      if (!error.status) {
+        // Upstream and database exceptions can contain request data or credentials.
+        console.error(JSON.stringify({ event: 'api_error', type: error.name }));
+      }
       return Response.json(
         { error: error.status ? error.message : 'Something went wrong. Try again.' },
         { status: error.status ?? 500, headers },

@@ -1,7 +1,7 @@
 import { createHandler, securityHeaders } from './api.mjs';
 import { createStore } from './store.mjs';
 
-export function createWorker(assets, version) {
+export function createWorker(assets, version, revision) {
   return {
     async fetch(request, env) {
       const url = new URL(request.url);
@@ -30,6 +30,7 @@ export function createWorker(assets, version) {
       const handler = createHandler({
         store,
         version,
+        revision,
         secureCookies: true,
         catalogueOptions: {
           token: env.TMDB_TOKEN,

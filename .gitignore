@@ -1,4 +1,13 @@
 .env
+.env.*
+!.env.example
+.dev.vars
+.dev.vars.*
 .parc-tv*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+worker-release.local.json
 node_modules/
 .deploy/

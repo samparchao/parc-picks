@@ -8,11 +8,11 @@
     "traces": { "enabled": true, "head_sampling_rate": 0.1 }
   },
   "bindings": [
-    { "type": "d1", "name": "DB", "id": "045f2073-a2c7-4678-9794-ac8841c9c885" },
+    { "type": "d1", "name": "DB", "id": "YOUR_D1_DATABASE_ID" },
     {
       "type": "ratelimit",
       "name": "PAIRING_LIMIT",
-      "namespace_id": "178425",
+      "namespace_id": "YOUR_RATE_LIMIT_NAMESPACE_ID",
       "simple": { "limit": 15, "period": 60 }
     }
   ]

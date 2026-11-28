@@ -1,8 +1,15 @@
+import { spawnSync } from 'node:child_process';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { assetTypes } from './asset-types.mjs';
 import metadata from './package.json' with { type: 'json' };
 
 const output = new URL('./.deploy/', import.meta.url);
+const revision =
+  process.env.PARC_BUILD_REVISION ??
+  spawnSync('git', ['rev-parse', '--short=12', 'HEAD'], {
+    cwd: new URL('.', import.meta.url),
+    encoding: 'utf8',
+  }).stdout?.trim();
 await mkdir(output, { recursive: true });
 const assets = Object.fromEntries(
   await Promise.all(
@@ -15,5 +22,10 @@ const assets = Object.fromEntries(
 await writeFile(new URL('assets.mjs', output), 'export default ' + JSON.stringify(assets) + ';\n');
 await writeFile(
   new URL('version.mjs', output),
-  'export default ' + JSON.stringify(metadata.version) + ';\n',
+  'export default ' +
+    JSON.stringify(metadata.version) +
+    ';\n' +
+    'export const revision = ' +
+    JSON.stringify(revision ?? '') +
+    ';\n',
 );

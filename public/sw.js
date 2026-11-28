@@ -1,4 +1,4 @@
-const cacheName = 'parc-tv-shell-v6';
+const cacheName = 'parc-tv-shell-v7';
 const shell = [
   '/',
   '/app.js',

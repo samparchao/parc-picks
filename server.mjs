@@ -48,6 +48,7 @@ function pairingLimit(ip, action) {
 const api = createHandler({
   store,
   version: metadata.version,
+  revision: process.env.PARC_BUILD_REVISION,
   secureCookies,
   publicOrigin,
   pairingLimit,
@@ -69,6 +70,10 @@ const server = createServer(
       }
       const origin = publicOrigin ?? (secureCookies ? 'https://' : 'http://') + req.headers.host;
       const url = new URL(req.url, origin);
+      if (url.origin !== new URL(origin).origin) {
+        res.writeHead(400).end('Invalid request target.');
+        return;
+      }
       if (url.pathname.startsWith('/api/')) {
         const init = { method: req.method, headers: req.headers };
         if (!['GET', 'HEAD'].includes(req.method)) {
@@ -94,12 +99,12 @@ const server = createServer(
       });
       res.end(req.method === 'HEAD' ? undefined : content);
     } catch (error) {
-      console.error(error.message);
+      console.error(JSON.stringify({ event: 'server_error', type: error.name }));
       res.writeHead(500).end('Something went wrong. Try again.');
     }
   },
 );
 
-server.listen(Number(process.env.PORT ?? 4173), process.env.HOST ?? '0.0.0.0', () => {
-  console.log('Parc TV listening on port ' + server.address().port);
+server.listen(Number(process.env.PORT ?? 4173), process.env.HOST ?? '127.0.0.1', () => {
+  console.log('Parc Picks listening on port ' + server.address().port);
 });

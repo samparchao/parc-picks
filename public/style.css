@@ -103,6 +103,17 @@ a {
   padding: 20px 0;
   margin: 16px 0;
 }
+.about-app {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 14px;
+}
+.about-app p {
+  margin-bottom: 6px;
+}
+.about-app .about-version {
+  font-size: 0.9rem;
+}
 .intro {
   margin: 8px 0 24px;
 }
