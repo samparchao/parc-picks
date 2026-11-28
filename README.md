@@ -2,7 +2,7 @@
 
 Parc Picks helps two people decide what to watch or eat together. Pair your phones with a single-use code, vote on the same set of options, and open a match when you both say yes.
 
-**[Open Parc Picks](https://parc-tv.sam-parchao.workers.dev/)** · **[Report a security issue privately](https://github.com/samparchao/parc-tv/security)**
+**[Open Parc Picks](https://parc-tv.sam-parchao.workers.dev/)** · **[Report a security issue privately](https://github.com/samparchao/parc-picks/security)**
 
 ## Pick something together
 

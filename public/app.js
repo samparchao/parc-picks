@@ -471,7 +471,7 @@ function settings() {
     escape(state.version) +
     (state.build ? ' · Build <code>' + escape(state.build) + '</code>' : '') +
     '</p><p>Made by Samuel Teixeira Parchão</p><p>Decide what to watch or eat together.</p>' +
-    external('Project on GitHub ↗', 'https://github.com/samparchao/parc-tv') +
+    external('Project on GitHub ↗', 'https://github.com/samparchao/parc-picks') +
     '</div></section><section class="panel"><h2>This device</h2>' +
     '<form class="device-name" data-form="name">' +
     nameField(device.name) +
