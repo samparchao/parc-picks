@@ -6,6 +6,11 @@ Parc Picks helps two people decide what to watch or eat together. Pair your phon
 
 ## Pick something together
 
+<p>
+  <img src="docs/screenshots/decision-picker.jpg" width="260" alt="Parc Picks home with illustrated cards for TV and Food">
+  <img src="docs/screenshots/takeaway-vote.jpg" width="260" alt="Takeaway voting card with a food photo, distance, official hygiene result, and voting buttons">
+</p>
+
 | Mode          | What you get                                                                                                                                                                    |
 | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **TV series** | Browse recently aired series from TVmaze and look up ratings on Rotten Tomatoes.                                                                                                |
